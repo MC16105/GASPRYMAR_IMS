@@ -64,14 +64,9 @@ export default function Navbar({
 
     const navigate = useNavigate();
 
-    const nombreCompleto =
-        localStorage.getItem("nombre_completo") || "Usuario";
-
-    const primerNombre = nombreCompleto.split(" ")[0];
-
     const handleLogout = () => {
         localStorage.removeItem("token");
-        localStorage.removeItem("nombre_completo");
+
 
         navigate("/", { replace: true });
     };
@@ -192,7 +187,7 @@ export default function Navbar({
                             letterSpacing: "0.5px"
                         }}
                     >
-                        {saludo}, {primerNombre.toUpperCase()}
+                        {saludo}
                     </Typography>
                 </Box>
 

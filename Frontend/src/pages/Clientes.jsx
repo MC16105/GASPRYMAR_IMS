@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-
+import usePagination from "../hooks/usePagination";
+import TablePagination from "../components/TablePagination";
 import {
     Box,
     Typography,
@@ -117,13 +118,13 @@ export default function Clientes() {
         theme.breakpoints.down("sm")
     );
 
-
-    // Estados de la tabla
+   // Estados de la tabla
 
     const [clientes, setClientes] = useState([]);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
+    const pagination = usePagination(clientes, 5);
 
     // Estados del formulario
 
@@ -672,7 +673,7 @@ export default function Clientes() {
 
                                 <TableBody>
 
-                                    {clientes.map((cliente, index) => (
+                                    {pagination.registrosPaginados.map((cliente, index) => (
 
                                         <TableRow
                                             key={cliente.id}
@@ -896,34 +897,8 @@ export default function Clientes() {
 
                         </TableContainer>
 
+                        <TablePagination pagination={pagination} />
 
-                        {/* Total de registros */}
-
-                        <Box
-                            sx={{
-                                px: 2,
-                                py: 1.5,
-
-                                borderTop:
-                                    "1px solid #e2e8f0",
-
-                                backgroundColor: "#f8fafc"
-                            }}
-                        >
-
-                            <Typography
-                                variant="caption"
-
-                                sx={{
-                                    color: "#64748b",
-
-                                    fontWeight: 600
-                                }}
-                            >
-                                Total de clientes: {clientes.length}
-                            </Typography>
-
-                        </Box>
 
                     </>
 
