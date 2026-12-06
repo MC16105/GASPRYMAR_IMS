@@ -176,6 +176,7 @@ export default function ControlEstanque() {
 
     const operando = guardando || eliminando;
 
+    const pagination = usePagination(controles, 10);
 
     // CARGAR DATOS
 
@@ -707,7 +708,7 @@ export default function ControlEstanque() {
                                 </TableHead>
 
                                 <TableBody>
-                                    {controles.map((control, index) => (
+                                    {pagination.registrosPaginados.map((control, index) => (
                                         <TableRow
                                             key={control.id}
                                             sx={{
@@ -821,21 +822,8 @@ export default function ControlEstanque() {
                             </Table>
                         </TableContainer>
 
-                        <Box
-                            sx={{
-                                px: 2,
-                                py: 1.5,
-                                borderTop: "1px solid #e2e8f0",
-                                backgroundColor: "#f8fafc"
-                            }}
-                        >
-                            <Typography
-                                variant="caption"
-                                sx={{ color: "#64748b", fontWeight: 600 }}
-                            >
-                                Total de registros: {controles.length}
-                            </Typography>
-                        </Box>
+                        <TablePagination pagination={pagination} />
+
                     </>
 
                 ) : null}

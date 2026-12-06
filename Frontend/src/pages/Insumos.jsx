@@ -237,6 +237,8 @@ export default function Insumos() {
         }
     };
 
+    const pagination = usePagination(insumos, 10);
+
     // ABRIR FORMULARIO DE CREACIÓN
     const handleAbrirCrear = () => {
         setInsumoActual({ ...initialState });
@@ -565,7 +567,7 @@ export default function Insumos() {
                             </TableHead>
 
                             <TableBody>
-                                {insumos.map((insumo, index) => {
+                                {pagination.registrosPaginados.map((insumo, index) => {
 
                                     const estado = obtenerEstadoStock(
                                         insumo.stockActual,
@@ -713,8 +715,12 @@ export default function Insumos() {
                             </TableBody>
                         </Table>
                     </TableContainer>
+
+
                 )}
             </Paper>
+
+            <TablePagination pagination={pagination} />
 
             {/* FORMULARIO RESPONSIVE */}
             <Dialog

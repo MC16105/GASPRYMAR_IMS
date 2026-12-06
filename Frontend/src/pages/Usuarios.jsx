@@ -133,6 +133,8 @@ export default function Usuarios() {
 
     const operando = guardando || eliminando;
 
+    const pagination = usePagination(usuarios, 10);
+
     // CARGAR DATOS
 
     useEffect(() => {
@@ -439,7 +441,7 @@ export default function Usuarios() {
                                 </TableHead>
 
                                 <TableBody>
-                                    {usuarios.map((usuario, index) => (
+                                    {pagination.registrosPaginados.map((usuario, index) => (
                                         <TableRow key={usuario.id} sx={{
                                             backgroundColor: index % 2 === 0
                                                 ? "#ffffff" : "#fcfdff",
@@ -523,17 +525,8 @@ export default function Usuarios() {
                             </Table>
                         </TableContainer>
 
-                        <Box sx={{
-                            px: 2, py: 1.5,
-                            backgroundColor: "#f8fafc",
-                            borderTop: "1px solid #e2e8f0"
-                        }}>
-                            <Typography variant="caption"
-                                        sx={{ color: "#64748b", fontWeight: 600 }}
-                            >
-                                Total de usuarios: {usuarios.length}
-                            </Typography>
-                        </Box>
+                        <TablePagination pagination={pagination} />
+
                     </>
                 ) : null}
             </Paper>

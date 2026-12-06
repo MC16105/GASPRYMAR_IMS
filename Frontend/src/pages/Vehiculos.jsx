@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-
+import usePagination from "../hooks/usePagination";
+import TablePagination from "../components/TablePagination";
 import {
     Box,
     Typography,
@@ -295,6 +296,7 @@ export default function Vehiculos() {
 
     const operando = guardando || eliminando;
 
+    const pagination = usePagination(vehiculos, 10);
 
     // CARGA INICIAL
 
@@ -884,7 +886,7 @@ export default function Vehiculos() {
 
                                 <TableBody>
 
-                                    {vehiculos.map((vehiculo, index) => {
+                                    {pagination.registrosPaginados.map((vehiculo, index) => {
 
                                         const estado =
                                             obtenerEstadoVehiculo(
@@ -1174,35 +1176,7 @@ export default function Vehiculos() {
 
                         </TableContainer>
 
-
-                        {/* TOTAL DE REGISTROS */}
-
-                        <Box
-                            sx={{
-                                px: 2,
-
-                                py: 1.5,
-
-                                borderTop:
-                                    "1px solid #e2e8f0",
-
-                                backgroundColor: "#f8fafc"
-                            }}
-                        >
-
-                            <Typography
-                                variant="caption"
-
-                                sx={{
-                                    color: "#64748b",
-
-                                    fontWeight: 600
-                                }}
-                            >
-                                Total de vehículos: {vehiculos.length}
-                            </Typography>
-
-                        </Box>
+                        <TablePagination pagination={pagination} />
 
                     </>
 

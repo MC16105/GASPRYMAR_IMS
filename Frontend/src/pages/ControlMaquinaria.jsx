@@ -181,6 +181,8 @@ export default function ControlMaquinaria() {
 
     const operando = guardando || eliminando;
 
+    const pagination = usePagination(controles, 10);
+
     // CARGAR DATOS
 
     useEffect(() => {
@@ -552,7 +554,7 @@ export default function ControlMaquinaria() {
                                 </TableHead>
 
                                 <TableBody>
-                                    {controles.map((control, index) => (
+                                    {pagination.registrosPaginados.map((control, index) => (
                                         <TableRow key={control.id} sx={{
                                             backgroundColor: index % 2 === 0
                                                 ? "#ffffff" : "#fcfdff",
@@ -631,17 +633,8 @@ export default function ControlMaquinaria() {
                             </Table>
                         </TableContainer>
 
-                        <Box sx={{
-                            px: 2, py: 1.5,
-                            backgroundColor: "#f8fafc",
-                            borderTop: "1px solid #e2e8f0"
-                        }}>
-                            <Typography variant="caption"
-                                        sx={{ color: "#64748b", fontWeight: 600 }}
-                            >
-                                Total de registros: {controles.length}
-                            </Typography>
-                        </Box>
+                        <TablePagination pagination={pagination} />
+
                     </>
                 ) : null}
             </Paper>

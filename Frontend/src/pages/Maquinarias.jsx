@@ -192,6 +192,8 @@ export default function Maquinarias() {
 
     const operando = guardando || eliminando;
 
+    const pagination = usePagination(maquinarias, 10);
+
     // CARGAR MAQUINARIAS
 
     useEffect(() => {
@@ -446,7 +448,7 @@ export default function Maquinarias() {
                                 </TableHead>
 
                                 <TableBody>
-                                    {maquinarias.map((maquinaria, index) => {
+                                    {pagination.registrosPaginados.map((maquinaria, index) => {
                                         const estado = obtenerEstadoMaquinaria(maquinaria.estado);
 
                                         return (
@@ -554,18 +556,8 @@ export default function Maquinarias() {
                             </Table>
                         </TableContainer>
 
-                        <Box sx={{
-                            px: 2,
-                            py: 1.5,
-                            backgroundColor: "#f8fafc",
-                            borderTop: "1px solid #e2e8f0"
-                        }}>
-                            <Typography variant="caption"
-                                        sx={{ color: "#64748b", fontWeight: 600 }}
-                            >
-                                Total de registros: {maquinarias.length}
-                            </Typography>
-                        </Box>
+                        <TablePagination pagination={pagination} />
+
                     </>
                 ) : null}
             </Paper>

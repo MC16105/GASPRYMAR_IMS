@@ -304,6 +304,8 @@ export default function CargaCombustible() {
             esNumeroValido(carga.total)
     );
 
+    const pagination = usePagination(cargas, 10);
+
     // TOTAL DEL FORMULARIO
 
     const galones = Number(cargaActual.galones) || 0;
@@ -757,7 +759,7 @@ export default function CargaCombustible() {
                                 </TableHead>
 
                                 <TableBody>
-                                    {cargas.map((carga, index) => {
+                                    {pagination.registrosPaginados.map((carga, index) => {
                                         const combustible =
                                             obtenerCombustible(
                                                 carga.tipoCombustible
@@ -908,19 +910,8 @@ export default function CargaCombustible() {
                             </Table>
                         </TableContainer>
 
-                        <Box sx={{
-                            px: 2,
-                            py: 1.5,
-                            backgroundColor: "#f8fafc",
-                            borderTop: "1px solid #e2e8f0"
-                        }}>
-                            <Typography
-                                variant="caption"
-                                sx={{ color: "#64748b", fontWeight: 600 }}
-                            >
-                                Total de registros: {cargas.length}
-                            </Typography>
-                        </Box>
+                        <TablePagination pagination={pagination} />
+
                     </>
                 ) : null}
             </Paper>

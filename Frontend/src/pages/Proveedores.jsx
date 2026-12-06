@@ -153,6 +153,8 @@ export default function Proveedores() {
         }));
     };
 
+    const pagination = usePagination(proveedores, 10);
+
     useEffect(() => {
         cargarProveedores();
     }, []);
@@ -459,7 +461,7 @@ export default function Proveedores() {
                             </TableHead>
 
                             <TableBody>
-                                {proveedores.map((proveedor, index) => (
+                                {pagination.registrosPaginados.map((proveedor, index) => (
                                     <TableRow
                                         key={proveedor.id}
                                         sx={{
@@ -581,6 +583,8 @@ export default function Proveedores() {
                     </TableContainer>
                 )}
             </Paper>
+
+            <TablePagination pagination={pagination} />
 
             {/* FORMULARIO RESPONSIVE */}
             <Dialog

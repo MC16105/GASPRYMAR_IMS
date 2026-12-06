@@ -284,6 +284,7 @@ export default function Estanques() {
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
+    const pagination = usePagination(estanques, 10);
 
     // ESTADOS DEL FORMULARIO
 
@@ -800,7 +801,7 @@ export default function Estanques() {
 
                                 <TableBody>
 
-                                    {estanques.map((estanque, index) => {
+                                    {pagination.registrosPaginados.map((estanque, index) => {
 
                                         const estado =
                                             obtenerEstadoEstanque(
@@ -1019,29 +1020,7 @@ export default function Estanques() {
 
                         </TableContainer>
 
-
-                        {/* TOTAL DE REGISTROS */}
-
-                        <Box
-                            sx={{
-                                px: 2,
-                                py: 1.5,
-                                borderTop: "1px solid #e2e8f0",
-                                backgroundColor: "#f8fafc"
-                            }}
-                        >
-
-                            <Typography
-                                variant="caption"
-                                sx={{
-                                    color: "#64748b",
-                                    fontWeight: 600
-                                }}
-                            >
-                                Total de estanques: {estanques.length}
-                            </Typography>
-
-                        </Box>
+                        <TablePagination pagination={pagination} />
 
                     </>
 

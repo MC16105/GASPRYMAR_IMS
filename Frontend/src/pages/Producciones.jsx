@@ -254,6 +254,7 @@ export default function Produccion() {
             String(produccionActual.productoId)
     );
 
+    const pagination = usePagination(producciones, 10);
 
     // CARGA INICIAL
 
@@ -853,8 +854,7 @@ export default function Produccion() {
 
                                 <TableBody>
 
-                                    {producciones.map(
-                                        (produccion, index) => {
+                                    {pagination.registrosPaginados.map((produccion, index) => {
 
                                             const movimiento =
                                                 obtenerMovimiento(
@@ -1048,29 +1048,7 @@ export default function Produccion() {
 
                         </TableContainer>
 
-
-                        {/* TOTAL DE REGISTROS */}
-
-                        <Box
-                            sx={{
-                                px: 2,
-                                py: 1.5,
-                                borderTop: "1px solid #e2e8f0",
-                                backgroundColor: "#f8fafc"
-                            }}
-                        >
-
-                            <Typography
-                                variant="caption"
-                                sx={{
-                                    color: "#64748b",
-                                    fontWeight: 600
-                                }}
-                            >
-                                Total de registros: {producciones.length}
-                            </Typography>
-
-                        </Box>
+                        <TablePagination pagination={pagination} />
 
                     </>
 

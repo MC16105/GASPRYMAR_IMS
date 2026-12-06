@@ -265,6 +265,7 @@ export default function Productos() {
 
     const operando = guardando || eliminando;
 
+    const pagination = usePagination(productos, 10);
 
     // CARGA INICIAL
 
@@ -864,7 +865,7 @@ export default function Productos() {
 
                                 <TableBody>
 
-                                    {productos.map((producto, index) => {
+                                    {pagination.registrosPaginados.map((producto, index) => {
 
                                         const estado =
                                             obtenerEstadoStock(
@@ -1088,33 +1089,7 @@ export default function Productos() {
 
                         </TableContainer>
 
-
-                        {/* TOTAL DE REGISTROS */}
-
-                        <Box
-                            sx={{
-                                px: 2,
-                                py: 1.5,
-
-                                borderTop:
-                                    "1px solid #e2e8f0",
-
-                                backgroundColor: "#f8fafc"
-                            }}
-                        >
-
-                            <Typography
-                                variant="caption"
-
-                                sx={{
-                                    color: "#64748b",
-                                    fontWeight: 600
-                                }}
-                            >
-                                Total de productos: {productos.length}
-                            </Typography>
-
-                        </Box>
+                        <TablePagination pagination={pagination} />
 
                     </>
 

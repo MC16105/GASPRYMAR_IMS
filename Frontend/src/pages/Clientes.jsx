@@ -124,7 +124,7 @@ export default function Clientes() {
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
-    const pagination = usePagination(clientes, 5);
+    const pagination = usePagination(clientes, 10);
 
     // Estados del formulario
 

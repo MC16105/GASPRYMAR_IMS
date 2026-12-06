@@ -296,6 +296,7 @@ export default function Ventas() {
         0
     );
 
+    const pagination = usePagination(ventas, 10);
 
     // CARGA INICIAL
 
@@ -1019,7 +1020,7 @@ export default function Ventas() {
 
                                 <TableBody>
 
-                                    {ventas.map((venta, index) => (
+                                    {pagination.registrosPaginados.map((venta, index) => (
 
                                         <TableRow
                                             key={venta.id}
@@ -1171,29 +1172,7 @@ export default function Ventas() {
 
                         </TableContainer>
 
-
-                        {/* TOTAL DE REGISTROS */}
-
-                        <Box
-                            sx={{
-                                px: 2,
-                                py: 1.5,
-                                borderTop: "1px solid #e2e8f0",
-                                backgroundColor: "#f8fafc"
-                            }}
-                        >
-
-                            <Typography
-                                variant="caption"
-                                sx={{
-                                    color: "#64748b",
-                                    fontWeight: 600
-                                }}
-                            >
-                                Total de ventas: {ventas.length}
-                            </Typography>
-
-                        </Box>
+                        <TablePagination pagination={pagination} />
 
                     </>
 

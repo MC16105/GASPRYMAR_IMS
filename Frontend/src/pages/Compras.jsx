@@ -259,6 +259,7 @@ export default function Compras() {
         0
     );
 
+    const pagination = usePagination(compras, 10);
 
     // CARGA INICIAL
 
@@ -890,7 +891,7 @@ export default function Compras() {
 
                                 <TableBody>
 
-                                    {compras.map((compra, index) => (
+                                    {pagination.registrosPaginados.map((compra, index) => (
 
                                         <TableRow
                                             key={compra.id}
@@ -1037,29 +1038,7 @@ export default function Compras() {
 
                         </TableContainer>
 
-
-                        {/* TOTAL DE REGISTROS */}
-
-                        <Box
-                            sx={{
-                                px: 2,
-                                py: 1.5,
-                                borderTop: "1px solid #e2e8f0",
-                                backgroundColor: "#f8fafc"
-                            }}
-                        >
-
-                            <Typography
-                                variant="caption"
-                                sx={{
-                                    color: "#64748b",
-                                    fontWeight: 600
-                                }}
-                            >
-                                Total de compras: {compras.length}
-                            </Typography>
-
-                        </Box>
+                        <TablePagination pagination={pagination} />
 
                     </>
 
