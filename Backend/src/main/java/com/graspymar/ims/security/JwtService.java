@@ -1,56 +1,97 @@
 package com.graspymar.ims.security;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
-import java.security.Key;
+
+import javax.crypto.SecretKey;
 import java.util.Date;
 
 @Service
 public class JwtService {
 
-    @Value("${jwt.secret}")
-    private String secret;
+    private final SecretKey signingKey;
+    private final JwtParser jwtParser;
+    private final long expiration;
 
-    @Value("${jwt.expiration}")
-    private long expiration;
+    public JwtService(
+            @Value("${jwt.secret}") String secret,
+            @Value("${jwt.expiration}") long expiration
+    ) {
+        if (expiration <= 0) {
+            throw new IllegalArgumentException(
+                    "La expiración JWT debe ser mayor que cero"
+            );
+        }
 
-    private Key getSigningKey() {
         byte[] keyBytes = Decoders.BASE64.decode(secret);
-        return Keys.hmacShaKeyFor(keyBytes); }
 
-    public String generateToken(UserDetails userDetails) {
-        return Jwts.builder()
-                .subject(userDetails.getUsername())
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + expiration))
-                .signWith(getSigningKey(), SignatureAlgorithm.HS256)
-                .compact(); }
+        this.signingKey = Keys.hmacShaKeyFor(keyBytes);
+        this.expiration = expiration;
 
-    public String extractUsername(String token) {
-        return extractAllClaims(token).getSubject(); }
-
-    public boolean isTokenValid(String token, UserDetails userDetails) {
-        String username = extractUsername(token);
-        return username.equals(userDetails.getUsername()) && !extractAllClaims(token).getExpiration().before(new Date()); }
-
-    private Claims extractAllClaims(String token) {
-        return Jwts.parser()
-                .verifyWith((javax.crypto.SecretKey) getSigningKey())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload(); }
-
-    public boolean isTokenExpired(String token) {
-    return extractAllClaims(token)
-            .getExpiration()
-            .before(new Date());
+        this.jwtParser = Jwts.parser()
+                .verifyWith(signingKey)
+                .build();
     }
 
+    // GENERAR TOKEN
+    public String generateToken(UserDetails userDetails) {
 
+        long ahora = System.currentTimeMillis();
+
+        return Jwts.builder()
+                .subject(userDetails.getUsername())
+                .issuedAt(new Date(ahora))
+                .expiration(new Date(ahora + expiration))
+                .signWith(signingKey, Jwts.SIG.HS256)
+                .compact();
+    }
+
+    // EXTRAER USUARIO
+    public String extractUsername(String token) {
+        return extractAllClaims(token).getSubject();
+    }
+
+    // VALIDAR TOKEN
+    public boolean isTokenValid(
+            String token,
+            UserDetails userDetails
+    ) {
+        Claims claims = extractAllClaims(token);
+
+        String username = claims.getSubject();
+        Date fechaExpiracion = claims.getExpiration();
+
+        return userDetails.getUsername().equals(username)
+                && fechaExpiracion != null
+                && fechaExpiracion.after(new Date());
+    }
+
+    // VERIFICAR FIRMA Y EXTRAER CLAIMS
+    private Claims extractAllClaims(String token) {
+        return jwtParser
+                .parseSignedClaims(token)
+                .getPayload();
+    }
+
+    // COMPROBAR EXPIRACIÓN
+    public boolean isTokenExpired(String token) {
+        try {
+            Date fechaExpiracion =
+                    extractAllClaims(token).getExpiration();
+
+            return fechaExpiracion == null
+                    || !fechaExpiracion.after(new Date());
+
+        } catch (ExpiredJwtException e) {
+            return true;
+        }
+    }
 }
