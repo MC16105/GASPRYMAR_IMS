@@ -1,19 +1,55 @@
 import { useEffect, useState } from "react";
+
 import {
-    Box, Typography, Paper, Button, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, CircularProgress, Alert, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Tooltip
+    Box,
+    Typography,
+    Paper,
+    Button,
+    Table,
+    TableBody,
+    TableCell,
+    TableContainer,
+    TableHead,
+    TableRow,
+    IconButton,
+    CircularProgress,
+    Alert,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogContentText,
+    DialogActions,
+    TextField,
+    Tooltip,
+    Chip,
+    useMediaQuery
 } from "@mui/material";
+
+import { useTheme } from "@mui/material/styles";
 
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
-import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
-import { listarVehiculo, crearVehiculo, actualizarVehiculo, eliminarVehiculo } from "../services/vehiculoService";
+import LocalShippingIcon from "@mui/icons-material/LocalShipping";
+import RefreshIcon from "@mui/icons-material/Refresh";
 
-const logoGreen = "#1E5631";
+import {
+    listarVehiculo,
+    crearVehiculo,
+    actualizarVehiculo,
+    eliminarVehiculo
+} from "../services/vehiculoService";
+
+import { useNotification } from "../contexts/NotificationContext";
+import { LOGO_GREEN } from "../layouts/layoutConfig";
+
+
+// ESTADO INICIAL
+
 const initialState = {
     placa: "",
     marca: "",
-    modelo:"",
+    modelo: "",
     clase: "",
     tipo: "",
     anio: "",
@@ -21,337 +57,1616 @@ const initialState = {
     observaciones: ""
 };
 
+
+// CONFIGURACIÓN DE CAMPOS
+
+const campos = [
+    {
+        name: "placa",
+        label: "Placa",
+        required: true
+    },
+    {
+        name: "marca",
+        label: "Marca",
+        required: true
+    },
+    {
+        name: "modelo",
+        label: "Modelo",
+        required: true
+    },
+    {
+        name: "clase",
+        label: "Clase",
+        required: true
+    },
+    {
+        name: "tipo",
+        label: "Tipo",
+        required: false
+    },
+    {
+        name: "anio",
+        label: "Año",
+        required: false
+    },
+    {
+        name: "estado",
+        label: "Estado",
+        required: false,
+        fullRow: true
+    },
+    {
+        name: "observaciones",
+        label: "Observaciones",
+        required: false,
+        multiline: true,
+        fullRow: true
+    }
+];
+
+
+// CONFIGURACIÓN DE COLUMNAS
+
+const columnas = [
+    "ID",
+    "Placa",
+    "Marca",
+    "Modelo",
+    "Clase",
+    "Tipo",
+    "Año",
+    "Estado",
+    "Observaciones",
+    "Acciones"
+];
+
+
+// ESTILOS REUTILIZABLES
+
+const buttonStyle = {
+    fontWeight: 600,
+    color: LOGO_GREEN,
+    borderColor: LOGO_GREEN,
+    backgroundColor: "#ffffff",
+    borderRadius: "10px",
+    px: 3,
+    py: 1,
+    textTransform: "none",
+    boxShadow: "none",
+    "&:hover": {
+        backgroundColor: "rgba(30,86,49,0.08)",
+        borderColor: LOGO_GREEN
+    }
+};
+
+const editButtonStyle = {
+    color: "#3b82f6",
+    backgroundColor: "rgba(59,130,246,0.08)",
+    "&:hover": {
+        backgroundColor: "rgba(59,130,246,0.15)"
+    }
+};
+
+const deleteButtonStyle = {
+    color: "#ef4444",
+    backgroundColor: "rgba(239,68,68,0.08)",
+    "&:hover": {
+        backgroundColor: "rgba(239,68,68,0.15)"
+    }
+};
+
+
+// MENSAJES DE ERROR
+
+const obtenerMensajeError = (err, mensajeDefault) => {
+
+    const data = err.response?.data;
+
+    if (
+        typeof data?.message === "string" &&
+        data.message.trim()
+    ) {
+        return data.message;
+    }
+
+    if (
+        typeof data?.mensaje === "string" &&
+        data.mensaje.trim()
+    ) {
+        return data.mensaje;
+    }
+
+    return mensajeDefault;
+};
+
+
+// ESTADO OPERATIVO DEL VEHÍCULO
+
+const obtenerEstadoVehiculo = (estado) => {
+
+    const texto = String(estado ?? "").trim();
+
+    if (!texto) {
+        return {
+            label: "Sin especificar",
+            color: "default"
+        };
+    }
+
+    const normalizado = texto
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/_/g, " ")
+        .replace(/\s+/g, " ");
+
+    const estadosOperativos = [
+        "operativo",
+        "disponible",
+        "activo",
+        "bueno",
+        "buen estado"
+    ];
+
+    const estadosMantenimiento = [
+        "mantenimiento",
+        "en mantenimiento",
+        "reparacion",
+        "en reparacion",
+        "regular"
+    ];
+
+    const estadosFueraServicio = [
+        "fuera de servicio",
+        "inoperativo",
+        "inactivo",
+        "averiado",
+        "malo",
+        "mal estado",
+        "no disponible"
+    ];
+
+    if (estadosOperativos.includes(normalizado)) {
+        return {
+            label: texto,
+            color: "success"
+        };
+    }
+
+    if (estadosMantenimiento.includes(normalizado)) {
+        return {
+            label: texto,
+            color: "warning"
+        };
+    }
+
+    if (estadosFueraServicio.includes(normalizado)) {
+        return {
+            label: texto,
+            color: "error"
+        };
+    }
+
+    return {
+        label: texto,
+        color: "default"
+    };
+};
+
+
 export default function Vehiculos() {
+
+    const notify = useNotification();
+
+    const theme = useTheme();
+
+    const isMobile = useMediaQuery(
+        theme.breakpoints.down("sm")
+    );
+
+
+    // ESTADOS DE LA TABLA
+
     const [vehiculos, setVehiculos] = useState([]);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
+
+    // ESTADOS DEL FORMULARIO
+
     const [openModal, setOpenModal] = useState(false);
-    const [vehiculoActual, setVehiculoActual] = useState(initialState);
+
+    const [vehiculoActual, setVehiculoActual] =
+        useState({ ...initialState });
+
     const [isEditing, setIsEditing] = useState(false);
+
+    const [guardando, setGuardando] = useState(false);
+
+
+    // ESTADOS DE ELIMINACIÓN
+
+    const [vehiculoEliminar, setVehiculoEliminar] =
+        useState(null);
+
+    const [eliminando, setEliminando] = useState(false);
+
+    const operando = guardando || eliminando;
+
+
+    // CARGA INICIAL
 
     useEffect(() => {
         cargarVehiculos();
     }, []);
 
+
+    // LISTAR VEHÍCULOS
+
     const cargarVehiculos = async () => {
+
         try {
+
             setCargando(true);
             setError("");
+
             const respuesta = await listarVehiculo();
+
             setVehiculos(respuesta.data);
+
+            return true;
+
         } catch (err) {
-            console.error(err);
-            setError("No se pudieron cargar los vehiculos.");
+
+            console.error(
+                "Error cargando vehículos:",
+                err
+            );
+
+            setError(
+                "No se pudieron cargar los vehículos."
+            );
+
+            return false;
+
         } finally {
+
             setCargando(false);
         }
     };
 
+
+    // ABRIR FORMULARIO DE CREACIÓN
+
     const handleAbrirCrear = () => {
-        setVehiculoActual(initialState);
+
+        setVehiculoActual({ ...initialState });
+
         setIsEditing(false);
+
         setOpenModal(true);
     };
+
+
+    // ABRIR FORMULARIO DE EDICIÓN
 
     const handleAbrirEditar = (vehiculo) => {
-        setVehiculoActual(vehiculo);
+
+        setVehiculoActual({ ...vehiculo });
+
         setIsEditing(true);
+
         setOpenModal(true);
     };
 
+
+    // CERRAR FORMULARIO
+
     const handleCerrarModal = () => {
+
+        if (guardando) return;
+
         setOpenModal(false);
-        setVehiculoActual(initialState);
+
+        setVehiculoActual({ ...initialState });
+
+        setIsEditing(false);
     };
+
+
+    // ACTUALIZAR CAMPOS
+
+    const handleChange = (e) => {
+
+        const { name, value } = e.target;
+
+        setVehiculoActual((prev) => ({
+            ...prev,
+            [name]: value
+        }));
+    };
+
+
+    // CREAR O ACTUALIZAR VEHÍCULO
 
     const handleSubmit = async (e) => {
-        e.preventDefault();
-        try {
-            if (isEditing) {
-                await actualizarVehiculo(vehiculoActual.id, vehiculoActual);
-            } else {
-                await crearVehiculo(vehiculoActual);
-            }
-            await cargarVehiculos();
-            handleCerrarModal();
-        } catch (err) {
-            console.error(err);
-            setError("No se pudo guardar el vehiculo.");
-        }
-    };
 
-    const handleEliminar = async (id) => {
-        if (!window.confirm("¿Deseas eliminar este Vehiculo?")) {
+        e.preventDefault();
+
+        if (operando) return;
+
+
+        // Validar únicamente campos obligatorios
+
+        const camposObligatorios = [
+            "placa",
+            "marca",
+            "modelo",
+            "clase"
+        ];
+
+        const camposInvalidos = camposObligatorios.some(
+            (campo) =>
+                String(
+                    vehiculoActual[campo] ?? ""
+                ).trim() === ""
+        );
+
+        if (camposInvalidos) {
+
+            notify(
+                "Completa los campos obligatorios.",
+                "warning"
+            );
+
             return;
         }
+
+
+        // Preparar datos sin cambiar el contrato original
+
+        const datos = {
+            ...vehiculoActual,
+
+            placa: String(
+                vehiculoActual.placa ?? ""
+            ).trim(),
+
+            marca: String(
+                vehiculoActual.marca ?? ""
+            ).trim(),
+
+            modelo: String(
+                vehiculoActual.modelo ?? ""
+            ).trim(),
+
+            clase: String(
+                vehiculoActual.clase ?? ""
+            ).trim()
+        };
+
+
         try {
-            await eliminarVehiculo(id);
-            await cargarVehiculos();
+
+            setGuardando(true);
+
+            if (isEditing) {
+
+                await actualizarVehiculo(
+                    vehiculoActual.id,
+                    datos
+                );
+
+            } else {
+
+                await crearVehiculo(datos);
+            }
+
+            setOpenModal(false);
+
+            setVehiculoActual({ ...initialState });
+
+            setIsEditing(false);
+
+            const actualizado = await cargarVehiculos();
+
+            if (actualizado) {
+
+                notify(
+                    isEditing
+                        ? "Vehículo actualizado correctamente."
+                        : "Vehículo registrado correctamente.",
+                    "success"
+                );
+
+            } else {
+
+                notify(
+                    "Vehículo guardado, pero no se pudo actualizar el listado.",
+                    "warning"
+                );
+            }
+
         } catch (err) {
-            console.error(err);
-            setError("No se pudo eliminar el vehiculo.");
+
+            console.error(
+                "Error guardando vehículo:",
+                err
+            );
+
+            notify(
+                obtenerMensajeError(
+                    err,
+                    "No se pudo guardar el vehículo."
+                ),
+                "error"
+            );
+
+        } finally {
+
+            setGuardando(false);
         }
     };
 
+
+    // ABRIR CONFIRMACIÓN DE ELIMINACIÓN
+
+    const handleAbrirEliminar = (vehiculo) => {
+
+        setVehiculoEliminar(vehiculo);
+    };
+
+
+    // CERRAR CONFIRMACIÓN
+
+    const handleCerrarEliminar = () => {
+
+        if (eliminando) return;
+
+        setVehiculoEliminar(null);
+    };
+
+
+    // ELIMINAR VEHÍCULO
+
+    const handleEliminar = async () => {
+
+        if (!vehiculoEliminar || operando) return;
+
+        try {
+
+            setEliminando(true);
+
+            await eliminarVehiculo(
+                vehiculoEliminar.id
+            );
+
+            setVehiculoEliminar(null);
+
+            const actualizado = await cargarVehiculos();
+
+            if (actualizado) {
+
+                notify(
+                    "Vehículo eliminado correctamente.",
+                    "success"
+                );
+
+            } else {
+
+                notify(
+                    "Vehículo eliminado, pero no se pudo actualizar el listado.",
+                    "warning"
+                );
+            }
+
+        } catch (err) {
+
+            console.error(
+                "Error eliminando vehículo:",
+                err
+            );
+
+            notify(
+                obtenerMensajeError(
+                    err,
+                    "No se pudo eliminar el vehículo."
+                ),
+                "error"
+            );
+
+        } finally {
+
+            setEliminando(false);
+        }
+    };
+
+
     return (
-        <Box sx={{ p: 1 }}>
-            {/* Cabecera estilizada */}
+
+        <Box
+            sx={{
+                p: { xs: 0, sm: 1 },
+                minWidth: 0
+            }}
+        >
+
+            {/* =========================
+                CABECERA RESPONSIVE
+            ========================= */}
+
             <Box
                 sx={{
                     display: "flex",
+
+                    flexDirection: {
+                        xs: "column",
+                        sm: "row"
+                    },
+
                     justifyContent: "space-between",
-                    alignItems: "center",
-                    mb: 4,
+
+                    alignItems: {
+                        xs: "stretch",
+                        sm: "center"
+                    },
+
+                    gap: 2,
+
+                    mb: { xs: 2.5, md: 4 },
+
                     backgroundColor: "#ffffff",
-                    p: 3,
+
+                    p: { xs: 2, md: 3 },
+
                     borderRadius: 4,
-                    boxShadow: "0px 2px 4px rgba(0,0,0,0.02)",
+
+                    boxShadow:
+                        "0px 2px 4px rgba(0,0,0,0.02)",
+
                     border: "1px solid #f1f5f9"
                 }}
             >
-                <Box>
-                    <Typography variant="h5" sx={{ fontWeight: 800, color: "#1e293b", letterSpacing: "-0.5px" }}>
-                        Directorio de Vehiculos
+
+                <Box sx={{ minWidth: 0 }}>
+
+                    <Typography
+                        component="h1"
+                        variant="h5"
+                        sx={{
+                            fontWeight: 800,
+
+                            color: "#1e293b",
+
+                            letterSpacing: "-0.5px",
+
+                            fontSize: {
+                                xs: "1.25rem",
+                                sm: "1.5rem"
+                            }
+                        }}
+                    >
+                        Directorio de Vehículos
                     </Typography>
-                    <Typography variant="body2" sx={{ color: "#64748b", mt: 0.5 }}>
-                        Gestión y control de cartera de Vehiculos de GASPRYMAR
+
+                    <Typography
+                        variant="body2"
+                        sx={{
+                            color: "#64748b",
+                            mt: 0.5
+                        }}
+                    >
+                        Gestión y control de la flota
+                        vehicular de GASPRYMAR
                     </Typography>
+
                 </Box>
+
+
                 <Button
                     variant="outlined"
+
                     startIcon={<AddIcon />}
+
                     onClick={handleAbrirCrear}
+
+                    disabled={operando}
+
                     sx={{
-                        fontWeight: 600,
-                        color: logoGreen,
-                        borderColor: logoGreen,
-                        backgroundColor: "#ffffff",
-                        borderRadius: "10px",
-                        px: 3,
-                        py: 1,
-                        textTransform: "none",
-                        boxShadow: "none",
-                        "&:hover": {
-                            backgroundColor: "rgba(30, 86, 49, 0.08)",
-                            borderColor: logoGreen,
-                        }
+                        ...buttonStyle,
+
+                        width: {
+                            xs: "100%",
+                            sm: "auto"
+                        },
+
+                        flexShrink: 0
                     }}
                 >
-                    Nuevo Vehiculo
+                    Nuevo Vehículo
                 </Button>
+
             </Box>
 
+
+            {/* =========================
+                ERROR DE CARGA
+            ========================= */}
+
             {error && (
-                <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
+
+                <Alert
+                    severity="error"
+
+                    sx={{
+                        mb: 3,
+                        borderRadius: 2
+                    }}
+
+                    action={
+                        <Button
+                            color="inherit"
+
+                            size="small"
+
+                            startIcon={<RefreshIcon />}
+
+                            onClick={cargarVehiculos}
+
+                            disabled={cargando || operando}
+                        >
+                            Reintentar
+                        </Button>
+                    }
+                >
                     {error}
                 </Alert>
+
             )}
 
-            {/* Tabla con diseño moderno */}
+
+            {/* =========================
+                TABLA RESPONSIVE
+            ========================= */}
+
             <Paper
                 elevation={0}
+
                 sx={{
+                    width: "100%",
+
+                    minWidth: 0,
+
                     borderRadius: 4,
+
                     overflow: "hidden",
+
                     border: "1px solid #e2e8f0",
-                    boxShadow: "0px 4px 20px rgba(0, 0, 0, 0.03)"
+
+                    boxShadow:
+                        "0px 4px 20px rgba(0,0,0,0.03)"
                 }}
             >
+
                 {cargando ? (
-                    <Box sx={{ display: "flex", justifyContent: "center", p: 6 }}>
-                        <CircularProgress sx={{ color: logoGreen }} />
+
+                    <Box
+                        sx={{
+                            display: "flex",
+
+                            justifyContent: "center",
+
+                            alignItems: "center",
+
+                            p: 6
+                        }}
+                    >
+
+                        <CircularProgress
+                            aria-label="Cargando vehículos"
+
+                            sx={{
+                                color: LOGO_GREEN
+                            }}
+                        />
+
                     </Box>
-                ) : (
-                    <TableContainer>
-                        <Table sx={{ minWidth: 650 }}>
-                            <TableHead sx={{ backgroundColor: "#f8fafc" }}>
-                                <TableRow>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569", py: 2 }}>ID</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Placa</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Marca</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Modelo</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Clase</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Tipo</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Año</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Estado</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Observaciones</TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, color: "#475569" }}>Acciones</TableCell>
-                                </TableRow>
-                            </TableHead>
-                            <TableBody>
-                                {vehiculos.map((vehiculo, index) => (
-                                    <TableRow
-                                        key={vehiculo.id}
-                                        sx={{
-                                            backgroundColor: index % 2 === 0 ? "#ffffff" : "#fcfdff",
-                                            "&:hover": { backgroundColor: "#f1f5f9" },
-                                            transition: "background-color 0.2s"
-                                        }}
-                                    >
-                                        <TableCell sx={{ color: "#64748b", fontWeight: 500 }}>#{vehiculo.id}</TableCell>
-                                        <TableCell sx={{ color: "#1e293b", fontWeight: 600 }}>{vehiculo.placa}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{vehiculo.marca}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{vehiculo.modelo}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{vehiculo.clase}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{vehiculo.tipo}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{vehiculo.anio}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{vehiculo.estado || "N/D"}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{vehiculo.observaciones || "N/D"}</TableCell>
-                                        <TableCell align="center">
-                                            <Tooltip title="Editar">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleAbrirEditar(vehiculo)}
-                                                    sx={{
-                                                        color: "#3b82f6",
-                                                        backgroundColor: "rgba(59, 130, 246, 0.08)",
-                                                        mr: 1,
-                                                        "&:hover": { backgroundColor: "rgba(59, 130, 246, 0.15)" }
-                                                    }}
-                                                >
-                                                    <EditIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                            <Tooltip title="Eliminar">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleEliminar(vehiculo.id)}
-                                                    sx={{
-                                                        color: "#ef4444",
-                                                        backgroundColor: "rgba(239, 68, 68, 0.08)",
-                                                        "&:hover": { backgroundColor: "rgba(239, 68, 68, 0.15)" }
-                                                    }}
-                                                >
-                                                    <DeleteIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                                {vehiculos.length === 0 && (
+
+                ) : !error ? (
+
+                    <>
+
+                        {/* INDICACIÓN PARA MÓVILES */}
+
+                        {isMobile && (
+
+                            <Box
+                                sx={{
+                                    px: 2,
+                                    py: 1,
+
+                                    backgroundColor: "#f8fafc",
+
+                                    borderBottom:
+                                        "1px solid #e2e8f0"
+                                }}
+                            >
+
+                                <Typography
+                                    variant="caption"
+
+                                    sx={{
+                                        color: "#64748b"
+                                    }}
+                                >
+                                    Deslice horizontalmente
+                                    para ver todos los datos.
+                                </Typography>
+
+                            </Box>
+
+                        )}
+
+
+                        <TableContainer
+                            sx={{
+                                width: "100%",
+
+                                maxWidth: "100%",
+
+                                overflowX: "auto"
+                            }}
+                        >
+
+                            <Table
+                                aria-label="Directorio de vehículos"
+
+                                size={
+                                    isMobile
+                                        ? "small"
+                                        : "medium"
+                                }
+
+                                sx={{
+                                    minWidth: 1100,
+
+                                    "& .MuiTableCell-head": {
+                                        fontWeight: 700,
+
+                                        color: "#475569",
+
+                                        whiteSpace: "nowrap",
+
+                                        py: 2
+                                    },
+
+                                    "& .MuiTableCell-body": {
+                                        color: "#334155"
+                                    }
+                                }}
+                            >
+
+                                {/* ENCABEZADOS */}
+
+                                <TableHead
+                                    sx={{
+                                        backgroundColor: "#f8fafc"
+                                    }}
+                                >
+
                                     <TableRow>
-                                        <TableCell colSpan={10} align="center" sx={{ py: 6, color: "#94a3b8" }}>
-                                            No hay vehiculos registrados en este momento.
-                                        </TableCell>
+
+                                        {columnas.map((columna) => (
+
+                                            <TableCell
+                                                key={columna}
+
+                                                align={
+                                                    columna === "Acciones" ||
+                                                    columna === "Estado"
+                                                        ? "center"
+                                                        : "left"
+                                                }
+                                            >
+                                                {columna}
+                                            </TableCell>
+
+                                        ))}
+
                                     </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </TableContainer>
-                )}
+
+                                </TableHead>
+
+
+                                {/* REGISTROS */}
+
+                                <TableBody>
+
+                                    {vehiculos.map((vehiculo, index) => {
+
+                                        const estado =
+                                            obtenerEstadoVehiculo(
+                                                vehiculo.estado
+                                            );
+
+                                        return (
+
+                                            <TableRow
+                                                key={vehiculo.id}
+
+                                                sx={{
+                                                    backgroundColor:
+                                                        index % 2 === 0
+                                                            ? "#ffffff"
+                                                            : "#fcfdff",
+
+                                                    "&:hover": {
+                                                        backgroundColor:
+                                                            "#f1f5f9"
+                                                    },
+
+                                                    transition:
+                                                        "background-color 0.2s"
+                                                }}
+                                            >
+
+                                                <TableCell
+                                                    sx={{
+                                                        fontWeight: 500
+                                                    }}
+                                                >
+                                                    #{vehiculo.id}
+                                                </TableCell>
+
+
+                                                {/* PLACA */}
+
+                                                <TableCell>
+
+                                                    <Box
+                                                        component="span"
+
+                                                        sx={{
+                                                            display: "inline-block",
+
+                                                            backgroundColor:
+                                                                "#f1f5f9",
+
+                                                            border:
+                                                                "1px solid #cbd5e1",
+
+                                                            borderRadius: 1,
+
+                                                            px: 1.5,
+
+                                                            py: 0.5,
+
+                                                            fontWeight: 700,
+
+                                                            color: "#1e293b",
+
+                                                            whiteSpace: "nowrap",
+
+                                                            fontFamily: "monospace"
+                                                        }}
+                                                    >
+                                                        {vehiculo.placa}
+                                                    </Box>
+
+                                                </TableCell>
+
+
+                                                <TableCell
+                                                    sx={{
+                                                        fontWeight: 600
+                                                    }}
+                                                >
+                                                    {vehiculo.marca}
+                                                </TableCell>
+
+
+                                                <TableCell>
+                                                    {vehiculo.modelo}
+                                                </TableCell>
+
+
+                                                <TableCell>
+                                                    {vehiculo.clase}
+                                                </TableCell>
+
+
+                                                <TableCell>
+                                                    {vehiculo.tipo || "N/D"}
+                                                </TableCell>
+
+
+                                                <TableCell>
+                                                    {vehiculo.anio ?? "N/D"}
+                                                </TableCell>
+
+
+                                                {/* ESTADO OPERATIVO */}
+
+                                                <TableCell align="center">
+
+                                                    <Chip
+                                                        label={estado.label}
+
+                                                        color={estado.color}
+
+                                                        size="small"
+
+                                                        variant="outlined"
+
+                                                        sx={{
+                                                            fontWeight: 600,
+
+                                                            borderRadius: "8px"
+                                                        }}
+                                                    />
+
+                                                </TableCell>
+
+
+                                                {/* OBSERVACIONES */}
+
+                                                <TableCell
+                                                    sx={{
+                                                        maxWidth: 220
+                                                    }}
+                                                >
+
+                                                    <Tooltip
+                                                        title={
+                                                            vehiculo.observaciones ||
+                                                            ""
+                                                        }
+
+                                                        placement="top"
+
+                                                        arrow
+                                                    >
+
+                                                        <Typography
+                                                            variant="body2"
+
+                                                            sx={{
+                                                                overflow: "hidden",
+
+                                                                textOverflow:
+                                                                    "ellipsis",
+
+                                                                whiteSpace:
+                                                                    "nowrap",
+
+                                                                maxWidth: 200
+                                                            }}
+                                                        >
+                                                            {vehiculo.observaciones ||
+                                                                "N/D"}
+                                                        </Typography>
+
+                                                    </Tooltip>
+
+                                                </TableCell>
+
+
+                                                {/* ACCIONES */}
+
+                                                <TableCell align="center">
+
+                                                    <Box
+                                                        sx={{
+                                                            display: "flex",
+
+                                                            justifyContent:
+                                                                "center",
+
+                                                            gap: 1
+                                                        }}
+                                                    >
+
+                                                        <Tooltip title="Editar">
+
+                                                            <span>
+
+                                                                <IconButton
+                                                                    size="small"
+
+                                                                    aria-label={
+                                                                        `Editar vehículo ${vehiculo.placa}`
+                                                                    }
+
+                                                                    disabled={operando}
+
+                                                                    onClick={() =>
+                                                                        handleAbrirEditar(
+                                                                            vehiculo
+                                                                        )
+                                                                    }
+
+                                                                    sx={editButtonStyle}
+                                                                >
+
+                                                                    <EditIcon
+                                                                        fontSize="small"
+                                                                    />
+
+                                                                </IconButton>
+
+                                                            </span>
+
+                                                        </Tooltip>
+
+
+                                                        <Tooltip title="Eliminar">
+
+                                                            <span>
+
+                                                                <IconButton
+                                                                    size="small"
+
+                                                                    aria-label={
+                                                                        `Eliminar vehículo ${vehiculo.placa}`
+                                                                    }
+
+                                                                    disabled={operando}
+
+                                                                    onClick={() =>
+                                                                        handleAbrirEliminar(
+                                                                            vehiculo
+                                                                        )
+                                                                    }
+
+                                                                    sx={deleteButtonStyle}
+                                                                >
+
+                                                                    <DeleteIcon
+                                                                        fontSize="small"
+                                                                    />
+
+                                                                </IconButton>
+
+                                                            </span>
+
+                                                        </Tooltip>
+
+                                                    </Box>
+
+                                                </TableCell>
+
+                                            </TableRow>
+
+                                        );
+                                    })}
+
+
+                                    {/* TABLA VACÍA */}
+
+                                    {vehiculos.length === 0 && (
+
+                                        <TableRow>
+
+                                            <TableCell
+                                                colSpan={columnas.length}
+
+                                                align="center"
+
+                                                sx={{
+                                                    py: 6,
+
+                                                    color: "#94a3b8"
+                                                }}
+                                            >
+                                                No hay vehículos registrados
+                                                en este momento.
+                                            </TableCell>
+
+                                        </TableRow>
+
+                                    )}
+
+                                </TableBody>
+
+                            </Table>
+
+                        </TableContainer>
+
+
+                        {/* TOTAL DE REGISTROS */}
+
+                        <Box
+                            sx={{
+                                px: 2,
+
+                                py: 1.5,
+
+                                borderTop:
+                                    "1px solid #e2e8f0",
+
+                                backgroundColor: "#f8fafc"
+                            }}
+                        >
+
+                            <Typography
+                                variant="caption"
+
+                                sx={{
+                                    color: "#64748b",
+
+                                    fontWeight: 600
+                                }}
+                            >
+                                Total de vehículos: {vehiculos.length}
+                            </Typography>
+
+                        </Box>
+
+                    </>
+
+                ) : null}
+
             </Paper>
 
-            {/* Modal Estilizado */}
+
+            {/* =========================
+                FORMULARIO RESPONSIVE
+            ========================= */}
+
             <Dialog
                 open={openModal}
+
                 onClose={handleCerrarModal}
+
                 fullWidth
+
+                fullScreen={isMobile}
+
                 maxWidth="sm"
-                PaperProps={{
-                    sx: { borderRadius: 4, p: 1 }
+
+                scroll="paper"
+
+                disableEscapeKeyDown={guardando}
+
+                aria-labelledby="vehiculo-dialog-title"
+
+                slotProps={{
+                    paper: {
+                        sx: {
+                            borderRadius: {
+                                xs: 0,
+                                sm: 4
+                            }
+                        }
+                    }
                 }}
             >
-                <form onSubmit={handleSubmit}>
-                    <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1.5, pb: 1, pt: 2, px: 3 }}>
-                        <PersonAddAlt1Icon sx={{ color: logoGreen }} />
-                        <Typography variant="h6" sx={{ fontWeight: 700, color: "#1e293b" }}>
-                            {isEditing ? "Editar Información del Vehiculo" : "Registrar Nuevo Vehiculo"}
-                        </Typography>
+
+                <Box
+                    component="form"
+
+                    onSubmit={handleSubmit}
+
+                    sx={{
+                        display: "flex",
+
+                        flexDirection: "column",
+
+                        flex: 1,
+
+                        minHeight: 0
+                    }}
+                >
+
+                    <DialogTitle
+                        id="vehiculo-dialog-title"
+
+                        sx={{
+                            display: "flex",
+
+                            alignItems: "center",
+
+                            gap: 1.5,
+
+                            px: { xs: 2, sm: 3 },
+
+                            py: 2.5,
+
+                            fontWeight: 700,
+
+                            color: "#1e293b"
+                        }}
+                    >
+
+                        <LocalShippingIcon
+                            sx={{
+                                color: LOGO_GREEN,
+
+                                flexShrink: 0
+                            }}
+                        />
+
+                        {isEditing
+                            ? "Editar Vehículo"
+                            : "Registrar Nuevo Vehículo"}
+
                     </DialogTitle>
-                    <DialogContent sx={{ px: 3, py: 2 }}>
-                        <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5, pt: 1 }}>
-                            <TextField
-                                label="Placa"
-                                fullWidth
-                                required
-                                value={vehiculoActual.placa}
-                                onChange={(e) => setVehiculoActual({ ...vehiculoActual, placa: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Marca"
-                                fullWidth
-                                required
-                                value={vehiculoActual.marca}
-                                onChange={(e) => setVehiculoActual({ ...vehiculoActual, marca: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Modelo"
-                                fullWidth
-                                required
-                                value={vehiculoActual.modelo}
-                                onChange={(e) => setVehiculoActual({ ...vehiculoActual, modelo: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Clase"
-                                fullWidth
-                                required
-                                value={vehiculoActual.clase}
-                                onChange={(e) => setVehiculoActual({ ...vehiculoActual, clase: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Tipo"
-                                fullWidth
-                                value={vehiculoActual.tipo}
-                                onChange={(e) => setVehiculoActual({ ...vehiculoActual, tipo: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Año"
-                                fullWidth
-                                value={vehiculoActual.anio}
-                                onChange={(e) => setVehiculoActual({ ...vehiculoActual, anio: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Estado"
-                                fullWidth
-                                value={vehiculoActual.estado}
-                                onChange={(e) => setVehiculoActual({ ...vehiculoActual, estado: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Observaciones"
-                                fullWidth
-                                value={vehiculoActual.observaciones}
-                                onChange={(e) => setVehiculoActual({ ...vehiculoActual, observaciones: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
+
+
+                    <DialogContent
+                        dividers
+
+                        sx={{
+                            px: { xs: 2, sm: 3 },
+
+                            py: 2,
+
+                            flex: 1,
+
+                            overflowY: "auto"
+                        }}
+                    >
+
+                        {/* GRID RESPONSIVE */}
+
+                        <Box
+                            sx={{
+                                display: "grid",
+
+                                gridTemplateColumns: {
+                                    xs: "minmax(0, 1fr)",
+
+                                    sm: "repeat(2, minmax(0, 1fr))"
+                                },
+
+                                gap: 2.5,
+
+                                pt: 1
+                            }}
+                        >
+
+                            {campos.map((campo) => (
+
+                                <TextField
+                                    key={campo.name}
+
+                                    name={campo.name}
+
+                                    label={campo.label}
+
+                                    required={campo.required}
+
+                                    fullWidth
+
+                                    multiline={
+                                        campo.multiline || false
+                                    }
+
+                                    minRows={
+                                        campo.multiline
+                                            ? 3
+                                            : undefined
+                                    }
+
+                                    maxRows={
+                                        campo.multiline
+                                            ? 6
+                                            : undefined
+                                    }
+
+                                    disabled={guardando}
+
+                                    value={
+                                        vehiculoActual[campo.name] ?? ""
+                                    }
+
+                                    onChange={handleChange}
+
+                                    slotProps={{
+                                        htmlInput: {
+                                            inputMode:
+                                                campo.name === "anio"
+                                                    ? "numeric"
+                                                    : undefined
+                                        }
+                                    }}
+
+                                    sx={{
+                                        gridColumn:
+                                            campo.fullRow
+                                                ? "1 / -1"
+                                                : "auto",
+
+                                        "& .MuiOutlinedInput-root": {
+                                            borderRadius: "10px"
+                                        }
+                                    }}
+                                />
+
+                            ))}
+
                         </Box>
+
                     </DialogContent>
-                    <DialogActions sx={{ px: 3, pb: 3, pt: 1 }}>
+
+
+                    {/* BOTONES DEL FORMULARIO */}
+
+                    <DialogActions
+                        sx={{
+                            px: { xs: 2, sm: 3 },
+
+                            py: 2,
+
+                            gap: 1
+                        }}
+                    >
+
                         <Button
                             onClick={handleCerrarModal}
-                            sx={{ color: "#64748b", textTransform: "none", fontWeight: 600 }}
+
+                            disabled={guardando}
+
+                            sx={{
+                                flex: {
+                                    xs: 1,
+                                    sm: "initial"
+                                },
+
+                                color: "#64748b",
+
+                                textTransform: "none",
+
+                                fontWeight: 600
+                            }}
                         >
                             Cancelar
                         </Button>
+
+
                         <Button
                             type="submit"
+
                             variant="outlined"
+
+                            disabled={guardando}
+
                             sx={{
-                                fontWeight: 600,
-                                color: logoGreen,
-                                borderColor: logoGreen,
-                                backgroundColor: "#ffffff",
-                                borderRadius: "10px",
-                                px: 3,
-                                textTransform: "none",
-                                "&:hover": {
-                                    backgroundColor: "rgba(30, 86, 49, 0.08)",
-                                    borderColor: logoGreen,
-                                }
+                                ...buttonStyle,
+
+                                flex: {
+                                    xs: 1,
+                                    sm: "initial"
+                                },
+
+                                minWidth: 110
                             }}
                         >
-                            {isEditing ? "Actualizar" : "Guardar"}
+
+                            {guardando ? (
+
+                                <CircularProgress
+                                    size={22}
+
+                                    aria-label="Guardando vehículo"
+
+                                    sx={{
+                                        color: LOGO_GREEN
+                                    }}
+                                />
+
+                            ) : (
+
+                                isEditing
+                                    ? "Actualizar"
+                                    : "Guardar"
+
+                            )}
+
                         </Button>
+
                     </DialogActions>
-                </form>
+
+                </Box>
+
             </Dialog>
+
+
+            {/* =========================
+                CONFIRMAR ELIMINACIÓN
+            ========================= */}
+
+            <Dialog
+                open={Boolean(vehiculoEliminar)}
+
+                onClose={handleCerrarEliminar}
+
+                fullWidth
+
+                maxWidth="xs"
+
+                disableEscapeKeyDown={eliminando}
+
+                aria-labelledby="eliminar-vehiculo-title"
+
+                aria-describedby="eliminar-vehiculo-description"
+
+                slotProps={{
+                    paper: {
+                        sx: {
+                            borderRadius: 4
+                        }
+                    }
+                }}
+            >
+
+                <DialogTitle
+                    id="eliminar-vehiculo-title"
+
+                    sx={{
+                        display: "flex",
+
+                        alignItems: "center",
+
+                        gap: 1.5,
+
+                        fontWeight: 700,
+
+                        color: "#1e293b"
+                    }}
+                >
+
+                    <DeleteIcon color="error" />
+
+                    Eliminar Vehículo
+
+                </DialogTitle>
+
+
+                <DialogContent>
+
+                    <DialogContentText
+                        id="eliminar-vehiculo-description"
+                    >
+
+                        ¿Deseas eliminar el vehículo con placa{" "}
+
+                        <strong>
+                            {vehiculoEliminar?.placa}
+                        </strong>
+
+                        ?
+
+                    </DialogContentText>
+
+
+                    <Box
+                        sx={{
+                            mt: 2,
+
+                            p: 2,
+
+                            borderRadius: 2,
+
+                            backgroundColor: "#f8fafc",
+
+                            border: "1px solid #e2e8f0"
+                        }}
+                    >
+
+                        <Typography
+                            variant="body2"
+
+                            sx={{
+                                fontWeight: 600,
+
+                                color: "#1e293b"
+                            }}
+                        >
+                            {vehiculoEliminar?.marca}{" "}
+                            {vehiculoEliminar?.modelo}
+                        </Typography>
+
+                        <Typography
+                            variant="caption"
+
+                            sx={{
+                                color: "#64748b"
+                            }}
+                        >
+                            Año: {vehiculoEliminar?.anio ?? "N/D"}
+                        </Typography>
+
+                    </Box>
+
+
+                    <Alert
+                        severity="warning"
+
+                        sx={{
+                            mt: 2,
+
+                            borderRadius: 2
+                        }}
+                    >
+                        El vehículo dejará de aparecer
+                        en el listado de registros activos.
+                    </Alert>
+
+                </DialogContent>
+
+
+                <DialogActions
+                    sx={{
+                        px: 3,
+
+                        pb: 3
+                    }}
+                >
+
+                    <Button
+                        onClick={handleCerrarEliminar}
+
+                        disabled={eliminando}
+
+                        sx={{
+                            color: "#64748b",
+
+                            textTransform: "none",
+
+                            fontWeight: 600
+                        }}
+                    >
+                        Cancelar
+                    </Button>
+
+
+                    <Button
+                        variant="contained"
+
+                        color="error"
+
+                        onClick={handleEliminar}
+
+                        disabled={eliminando}
+
+                        sx={{
+                            minWidth: 100,
+
+                            borderRadius: "10px",
+
+                            textTransform: "none",
+
+                            fontWeight: 600,
+
+                            boxShadow: "none"
+                        }}
+                    >
+
+                        {eliminando ? (
+
+                            <CircularProgress
+                                size={22}
+
+                                color="inherit"
+
+                                aria-label="Eliminando vehículo"
+                            />
+
+                        ) : (
+
+                            "Eliminar"
+
+                        )}
+
+                    </Button>
+
+                </DialogActions>
+
+            </Dialog>
+
         </Box>
     );
 }

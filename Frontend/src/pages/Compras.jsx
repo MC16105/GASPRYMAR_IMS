@@ -1,16 +1,53 @@
 import { useEffect, useState } from "react";
-import { Box, Typography, Paper, Button, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton,
-    CircularProgress, Alert, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Tooltip, MenuItem, Divider
+
+import {
+    Box,
+    Typography,
+    Paper,
+    Button,
+    Table,
+    TableBody,
+    TableCell,
+    TableContainer,
+    TableHead,
+    TableRow,
+    IconButton,
+    CircularProgress,
+    Alert,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogContentText,
+    DialogActions,
+    TextField,
+    Tooltip,
+    MenuItem,
+    Divider,
+    useMediaQuery
 } from "@mui/material";
+
+import { useTheme } from "@mui/material/styles";
 
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
-import {listarCompras, crearCompra, eliminarCompra} from "../services/compraService";
+import RefreshIcon from "@mui/icons-material/Refresh";
+
+import {
+    listarCompras,
+    crearCompra,
+    eliminarCompra
+} from "../services/compraService";
+
 import api from "../api/axiosConfig";
 
-const logoGreen = "#1E5631";
+import { useNotification } from "../contexts/NotificationContext";
+import { LOGO_GREEN } from "../layouts/layoutConfig";
+
+
+// ESTADO INICIAL
+
 const initialState = {
     proveedorId: "",
     fecha: "",
@@ -18,29 +55,226 @@ const initialState = {
     observaciones: "",
     detalles: []
 };
+
 const detalleVacio = {
     insumoId: "",
     cantidad: "",
     precioUnitario: ""
 };
+
+
+// ESTILOS REUTILIZABLES
+
+const buttonStyle = {
+    fontWeight: 600,
+    color: LOGO_GREEN,
+    borderColor: LOGO_GREEN,
+    backgroundColor: "#ffffff",
+    borderRadius: "10px",
+    px: 3,
+    py: 1,
+    textTransform: "none",
+    boxShadow: "none",
+    "&:hover": {
+        backgroundColor: "rgba(30,86,49,0.08)",
+        borderColor: LOGO_GREEN
+    }
+};
+
+const inputStyle = {
+    "& .MuiOutlinedInput-root": {
+        borderRadius: "10px"
+    }
+};
+
+const paperStyle = {
+    borderRadius: 4,
+    border: "1px solid #e2e8f0",
+    boxShadow: "0px 4px 20px rgba(0,0,0,0.03)"
+};
+
+const tableStyle = {
+    "& .MuiTableCell-head": {
+        fontWeight: 700,
+        color: "#475569",
+        backgroundColor: "#f8fafc",
+        whiteSpace: "nowrap",
+        py: 2
+    },
+    "& .MuiTableCell-body": {
+        color: "#334155"
+    }
+};
+
+
+// FORMATO MONETARIO
+
+const formatoMoneda = new Intl.NumberFormat("es-SV", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+});
+
+const formatearMoneda = (valor) => {
+
+    if (
+        valor == null ||
+        String(valor).trim() === "" ||
+        !Number.isFinite(Number(valor))
+    ) {
+        return "N/D";
+    }
+
+    return formatoMoneda.format(Number(valor));
+};
+
+
+// FECHA LOCAL
+
+const obtenerFechaLocal = () => {
+
+    const fecha = new Date();
+
+    const anio = fecha.getFullYear();
+
+    const mes = String(
+        fecha.getMonth() + 1
+    ).padStart(2, "0");
+
+    const dia = String(
+        fecha.getDate()
+    ).padStart(2, "0");
+
+    return `${anio}-${mes}-${dia}`;
+};
+
+
+// MENSAJES DEL BACKEND
+
+const obtenerMensajeError = (err, mensajeDefault) => {
+
+    const data = err.response?.data;
+
+    if (
+        typeof data?.message === "string" &&
+        data.message.trim()
+    ) {
+        return data.message;
+    }
+
+    if (
+        typeof data?.mensaje === "string" &&
+        data.mensaje.trim()
+    ) {
+        return data.mensaje;
+    }
+
+    return mensajeDefault;
+};
+
+
+// CÁLCULO VISUAL
+
+const calcularSubtotal = (detalle) => {
+
+    const cantidad = Number(detalle.cantidad);
+    const precio = Number(detalle.precioUnitario);
+
+    if (
+        !Number.isFinite(cantidad) ||
+        !Number.isFinite(precio)
+    ) {
+        return 0;
+    }
+
+    return cantidad * precio;
+};
+
+
+// IDENTIFICADOR LOCAL PARA CADA DETALLE
+
+let siguienteDetalleId = 0;
+
+const crearDetalleVacio = () => ({
+    ...detalleVacio,
+    localId: ++siguienteDetalleId
+});
+
+
 export default function Compras() {
+
+    const notify = useNotification();
+    const theme = useTheme();
+
+    const isMobile = useMediaQuery(
+        theme.breakpoints.down("sm")
+    );
+
+
+    // ESTADOS DE DATOS
+
     const [compras, setCompras] = useState([]);
     const [proveedores, setProveedores] = useState([]);
     const [insumos, setInsumos] = useState([]);
+
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
+
+
+    // ESTADOS DEL FORMULARIO
+
     const [openModal, setOpenModal] = useState(false);
-    const [compraActual, setCompraActual] = useState(initialState);
+
+    const [compraActual, setCompraActual] =
+        useState({ ...initialState });
+
+    const [guardando, setGuardando] = useState(false);
+
+
+    // ESTADOS DE CONSULTA
+
     const [openDetalle, setOpenDetalle] = useState(false);
-    const [compraSeleccionada, setCompraSeleccionada] = useState(null);
+
+    const [compraSeleccionada, setCompraSeleccionada] =
+        useState(null);
+
+
+    // ESTADOS DE ELIMINACIÓN
+
+    const [compraEliminar, setCompraEliminar] =
+        useState(null);
+
+    const [eliminando, setEliminando] = useState(false);
+
+    const operando = guardando || eliminando;
+
+
+    // TOTAL PRELIMINAR
+
+    const totalCompra = compraActual.detalles.reduce(
+        (total, detalle) =>
+            total + calcularSubtotal(detalle),
+        0
+    );
+
+
+    // CARGA INICIAL
+
     useEffect(() => {
         cargarDatos();
     }, []);
 
+
+    // CARGAR DATOS
+
     const cargarDatos = async () => {
+
         try {
+
             setCargando(true);
             setError("");
+
             const [
                 comprasResponse,
                 proveedoresResponse,
@@ -50,182 +284,457 @@ export default function Compras() {
                 api.get("/proveedores"),
                 api.get("/insumos")
             ]);
+
             setCompras(comprasResponse.data);
             setProveedores(proveedoresResponse.data);
             setInsumos(insumosResponse.data);
+
+            return true;
+
         } catch (err) {
-            console.error(err);
+
+            console.error("Error cargando compras:", err);
+
             setError(
-                "No se pudieron cargar los datos de Compras."
+                "No se pudieron cargar los datos de compras."
             );
+
+            return false;
+
         } finally {
             setCargando(false);
         }
     };
-    // ABRIR MODAL NUEVA COMPRA
+
+
+    // ABRIR NUEVA COMPRA
+
     const handleAbrirCrear = () => {
+
+        if (proveedores.length === 0) {
+
+            notify(
+                "Debes registrar al menos un proveedor.",
+                "warning"
+            );
+
+            return;
+        }
+
+        if (insumos.length === 0) {
+
+            notify(
+                "Debes registrar al menos un insumo.",
+                "warning"
+            );
+
+            return;
+        }
+
         setCompraActual({
             ...initialState,
-            fecha: new Date()
-                .toISOString()
-                .split("T")[0],
-            detalles: [
-                { ...detalleVacio }
-            ]
+            fecha: obtenerFechaLocal(),
+            detalles: [crearDetalleVacio()]
         });
+
         setOpenModal(true);
     };
+
+
+    // CERRAR FORMULARIO
+
     const handleCerrarModal = () => {
+
+        if (guardando) return;
+
         setOpenModal(false);
-        setCompraActual(initialState);
+        setCompraActual({ ...initialState });
     };
-    // DETALLES
+
+
+    // ACTUALIZAR CABECERA
+
+    const handleChange = (e) => {
+
+        const { name, value } = e.target;
+
+        setCompraActual((prev) => ({
+            ...prev,
+            [name]: value
+        }));
+    };
+
+
+    // AGREGAR DETALLE
+
     const agregarDetalle = () => {
-        setCompraActual({
-            ...compraActual,
+
+        const nuevoDetalle = crearDetalleVacio();
+
+        setCompraActual((prev) => ({
+            ...prev,
             detalles: [
-                ...compraActual.detalles,
-                { ...detalleVacio }
+                ...prev.detalles,
+                nuevoDetalle
             ]
-        });
+        }));
     };
+
+
+    // ACTUALIZAR DETALLE
+
     const actualizarDetalle = (
-        index, campo, valor
+        localId,
+        campo,
+        valor
     ) => {
-        const nuevosDetalles =
-            [...compraActual.detalles];
-        nuevosDetalles[index] = {
-            ...nuevosDetalles[index],
-            [campo]: valor
-        };
-        setCompraActual({
-            ...compraActual,
-            detalles: nuevosDetalles
-        });
+
+        setCompraActual((prev) => ({
+            ...prev,
+            detalles: prev.detalles.map((detalle) =>
+
+                detalle.localId === localId
+
+                    ? {
+                        ...detalle,
+                        [campo]: valor
+                    }
+
+                    : detalle
+            )
+        }));
     };
-    const eliminarDetalle = (index) => {
-        const nuevosDetalles = compraActual.detalles.filter(
-                (_, i) => i !== index
-            );
-        setCompraActual({
-            ...compraActual,
-            detalles: nuevosDetalles
-        });
-    };
-    // CÁLCULOS VISUALES
-    const calcularSubtotal = (detalle) => {
-        const cantidad = Number(detalle.cantidad) || 0;
-        const precio = Number(detalle.precioUnitario) || 0;
-        return cantidad * precio;
-    };
-    const calcularTotal = () => {
-        return compraActual.detalles.reduce(
-            (total, detalle) => {
-                return total + calcularSubtotal(detalle);
-            },
-            0
-        );
-    };
-   // GUARDAR COMPRA
-   const handleSubmit = async (e) => {
-        e.preventDefault();
-        setError("");
-        if (compraActual.detalles.length === 0) {
-            setError(
-                "La compra debe tener al menos un detalle."
-            );
-            return;
-        }
-        try {
-            /*
-             * El backend espera:
-             *
-             * proveedorId
-             * fecha
-             * documentoFiscal
-             * observaciones
-             * detalles[]
-             *
-             * NO montoTotal
-             * NO subtotal
-             */
-            const payload = {
-                proveedorId: Number(compraActual.proveedorId),
-                fecha: compraActual.fecha,
-                documentoFiscal: compraActual.documentoFiscal,
-                observaciones: compraActual.observaciones,
-                detalles: compraActual.detalles.map(
-                        (detalle) => ({
-                            insumoId: Number(detalle.insumoId),
-                            cantidad: Number(detalle.cantidad),
-                            precioUnitario: Number(detalle.precioUnitario)
-                        })
-                    )
+
+
+    // ELIMINAR DETALLE
+
+    const eliminarDetalle = (localId) => {
+
+        setCompraActual((prev) => {
+
+            if (prev.detalles.length <= 1) {
+                return prev;
+            }
+
+            return {
+                ...prev,
+                detalles: prev.detalles.filter(
+                    (detalle) =>
+                        detalle.localId !== localId
+                )
             };
-            await crearCompra(payload);
-            await cargarDatos();
-            handleCerrarModal();
-        } catch (err) {
-            console.error(err);
-            const mensajeBackend = err.response?.data?.message;
-            setError(
-                mensajeBackend ||
-                "No se pudo guardar la compra."
-            );
-        }
+        });
     };
-    // ELIMINAR
-    const handleEliminar = async (id) => {
+
+
+    // GUARDAR COMPRA
+
+    const handleSubmit = async (e) => {
+
+        e.preventDefault();
+
+        if (operando) return;
+
+
+        // VALIDAR CABECERA
+
         if (
-            !window.confirm("¿Deseas eliminar esta compra?")
+            !proveedores.some(
+                (proveedor) =>
+                    String(proveedor.id) ===
+                    String(compraActual.proveedorId)
+            ) ||
+            !compraActual.fecha
         ) {
+
+            notify(
+                "Selecciona un proveedor y una fecha.",
+                "warning"
+            );
+
             return;
         }
-        try {
-            await eliminarCompra(id);
-            await cargarDatos();
-        } catch (err) {
-            console.error(err);
-            setError(
-                err.response?.data?.message ||
-                "No se pudo eliminar la compra."
+
+
+        // VALIDAR DETALLES
+
+        if (compraActual.detalles.length === 0) {
+
+            notify(
+                "La compra debe tener al menos un detalle.",
+                "warning"
             );
+
+            return;
+        }
+
+
+        for (
+            let index = 0;
+            index < compraActual.detalles.length;
+            index++
+        ) {
+
+            const detalle = compraActual.detalles[index];
+
+            const cantidad = Number(detalle.cantidad);
+            const precio = Number(detalle.precioUnitario);
+
+            const insumoValido = insumos.some(
+                (insumo) =>
+                    String(insumo.id) ===
+                    String(detalle.insumoId)
+            );
+
+            if (!insumoValido) {
+
+                notify(
+                    `Selecciona un insumo en el detalle ${index + 1}.`,
+                    "warning"
+                );
+
+                return;
+            }
+
+            if (
+                String(detalle.cantidad).trim() === "" ||
+                !Number.isFinite(cantidad) ||
+                cantidad <= 0
+            ) {
+
+                notify(
+                    `Cantidad inválida en el detalle ${index + 1}.`,
+                    "warning"
+                );
+
+                return;
+            }
+
+            if (
+                String(detalle.precioUnitario).trim() === "" ||
+                !Number.isFinite(precio) ||
+                precio < 0
+            ) {
+
+                notify(
+                    `Precio inválido en el detalle ${index + 1}.`,
+                    "warning"
+                );
+
+                return;
+            }
+        }
+
+        if (!Number.isFinite(totalCompra)) {
+
+            notify(
+                "El total de la compra no es válido.",
+                "warning"
+            );
+
+            return;
+        }
+
+
+        // CONTRATO CON SPRING BOOT
+
+        const payload = {
+
+            proveedorId: Number(
+                compraActual.proveedorId
+            ),
+
+            fecha: compraActual.fecha,
+
+            documentoFiscal:
+                compraActual.documentoFiscal.trim(),
+
+            observaciones:
+                compraActual.observaciones.trim(),
+
+            detalles: compraActual.detalles.map(
+                (detalle) => ({
+                    insumoId: Number(detalle.insumoId),
+                    cantidad: Number(detalle.cantidad),
+                    precioUnitario: Number(
+                        detalle.precioUnitario
+                    )
+                })
+            )
+        };
+
+
+        try {
+
+            setGuardando(true);
+
+            await crearCompra(payload);
+
+            setOpenModal(false);
+            setCompraActual({ ...initialState });
+
+            const actualizado = await cargarDatos();
+
+            if (actualizado) {
+
+                notify(
+                    "Compra registrada correctamente.",
+                    "success"
+                );
+
+            } else {
+
+                notify(
+                    "Compra registrada, pero no se pudo actualizar el listado.",
+                    "warning"
+                );
+            }
+
+        } catch (err) {
+
+            console.error("Error guardando compra:", err);
+
+            notify(
+                obtenerMensajeError(
+                    err,
+                    "No se pudo guardar la compra."
+                ),
+                "error"
+            );
+
+        } finally {
+            setGuardando(false);
         }
     };
-    // VER DETALLE
+
+
+    // CONSULTAR DETALLE
+
     const handleVerDetalle = (compra) => {
+
         setCompraSeleccionada(compra);
         setOpenDetalle(true);
     };
+
+    const handleCerrarDetalle = () => {
+
+        setOpenDetalle(false);
+        setCompraSeleccionada(null);
+    };
+
+
+    // CONFIRMAR ELIMINACIÓN
+
+    const handleAbrirEliminar = (compra) => {
+
+        setCompraEliminar(compra);
+    };
+
+    const handleCerrarEliminar = () => {
+
+        if (eliminando) return;
+
+        setCompraEliminar(null);
+    };
+
+
+    // ELIMINAR COMPRA
+
+    const handleEliminar = async () => {
+
+        if (!compraEliminar || operando) return;
+
+        try {
+
+            setEliminando(true);
+
+            await eliminarCompra(compraEliminar.id);
+
+            setCompraEliminar(null);
+
+            const actualizado = await cargarDatos();
+
+            if (actualizado) {
+
+                notify(
+                    "Compra eliminada correctamente.",
+                    "success"
+                );
+
+            } else {
+
+                notify(
+                    "Compra eliminada, pero no se pudo actualizar el listado.",
+                    "warning"
+                );
+            }
+
+        } catch (err) {
+
+            console.error("Error eliminando compra:", err);
+
+            notify(
+                obtenerMensajeError(
+                    err,
+                    "No se pudo eliminar la compra."
+                ),
+                "error"
+            );
+
+        } finally {
+            setEliminando(false);
+        }
+    };
+
+
     return (
-        <Box sx={{ p: 1 }}>
-            {/* ==================================
-                CABECERA
-            ================================== */}
+
+        <Box sx={{ p: { xs: 0, sm: 1 }, minWidth: 0 }}>
+
+            {/* =========================
+                CABECERA RESPONSIVE
+            ========================= */}
+
             <Box
                 sx={{
                     display: "flex",
+                    flexDirection: {
+                        xs: "column",
+                        sm: "row"
+                    },
                     justifyContent: "space-between",
-                    alignItems: "center",
-                    mb: 4,
+                    alignItems: {
+                        xs: "stretch",
+                        sm: "center"
+                    },
+                    gap: 2,
+                    mb: { xs: 2.5, md: 4 },
                     backgroundColor: "#ffffff",
-                    p: 3,
+                    p: { xs: 2, md: 3 },
                     borderRadius: 4,
-                    boxShadow: "0px 2px 4px rgba(0,0,0,0.02)",
-                    border: "1px solid #f1f5f9"
+                    border: "1px solid #f1f5f9",
+                    boxShadow: "0px 2px 4px rgba(0,0,0,0.02)"
                 }}
             >
-                <Box>
+
+                <Box sx={{ minWidth: 0 }}>
+
                     <Typography
+                        component="h1"
                         variant="h5"
                         sx={{
                             fontWeight: 800,
                             color: "#1e293b",
-                            letterSpacing: "-0.5px"
+                            letterSpacing: "-0.5px",
+                            fontSize: {
+                                xs: "1.25rem",
+                                sm: "1.5rem"
+                            }
                         }}
                     >
                         Registro de Compras
                     </Typography>
+
                     <Typography
                         variant="body2"
                         sx={{
@@ -236,57 +745,70 @@ export default function Compras() {
                         Gestión de compras e ingreso
                         de insumos a GASPRYMAR
                     </Typography>
+
                 </Box>
+
                 <Button
                     variant="outlined"
                     startIcon={<AddIcon />}
                     onClick={handleAbrirCrear}
+                    disabled={operando || cargando || Boolean(error)}
                     sx={{
-                        fontWeight: 600,
-                        color: logoGreen,
-                        borderColor: logoGreen,
-                        backgroundColor: "#ffffff",
-                        borderRadius: "10px",
-                        px: 3,
-                        py: 1,
-                        textTransform: "none",
-                        "&:hover": {
-                            backgroundColor:
-                                "rgba(30, 86, 49, 0.08)",
-                            borderColor: logoGreen
-                        }
+                        ...buttonStyle,
+                        width: {
+                            xs: "100%",
+                            sm: "auto"
+                        },
+                        flexShrink: 0
                     }}
                 >
                     Nueva Compra
                 </Button>
+
             </Box>
-            {/* ==================================
-                ERROR
-            ================================== */}
+
+
+            {/* ERROR DE CARGA */}
+
             {error && (
+
                 <Alert
                     severity="error"
-                    sx={{
-                        mb: 3,
-                        borderRadius: 2
-                    }}
+                    sx={{ mb: 3, borderRadius: 2 }}
+                    action={
+                        <Button
+                            color="inherit"
+                            size="small"
+                            startIcon={<RefreshIcon />}
+                            onClick={cargarDatos}
+                            disabled={cargando || operando}
+                        >
+                            Reintentar
+                        </Button>
+                    }
                 >
                     {error}
                 </Alert>
+
             )}
-            {/* ==================================
-                TABLA COMPRAS
-            ================================== */}
+
+
+            {/* =========================
+                TABLA DE COMPRAS
+            ========================= */}
+
             <Paper
                 elevation={0}
                 sx={{
-                    borderRadius: 4,
-                    overflow: "hidden",
-                    border: "1px solid #e2e8f0",
-                    boxShadow: "0px 4px 20px rgba(0,0,0,0.03)"
+                    ...paperStyle,
+                    width: "100%",
+                    minWidth: 0,
+                    overflow: "hidden"
                 }}
             >
+
                 {cargando ? (
+
                     <Box
                         sx={{
                             display: "flex",
@@ -295,79 +817,80 @@ export default function Compras() {
                         }}
                     >
                         <CircularProgress
-                            sx={{
-                                color: logoGreen
-                            }}
+                            aria-label="Cargando compras"
+                            sx={{ color: LOGO_GREEN }}
                         />
                     </Box>
-                ) : (
-                    <TableContainer>
-                        <Table
-                            sx={{
-                                minWidth: 900
-                            }}
-                        >
-                            <TableHead
+
+                ) : !error ? (
+
+                    <>
+
+                        {isMobile && (
+
+                            <Box
                                 sx={{
-                                    backgroundColor: "#f8fafc"
+                                    px: 2,
+                                    py: 1,
+                                    backgroundColor: "#f8fafc",
+                                    borderBottom: "1px solid #e2e8f0"
                                 }}
                             >
-                                <TableRow>
-                                    <TableCell
-                                        sx={{
-                                            fontWeight: 700
-                                        }}
-                                    >
-                                        ID
-                                    </TableCell>
-                                    <TableCell
-                                        sx={{
-                                            fontWeight: 700
-                                        }}
-                                    >
-                                        Proveedor
-                                    </TableCell>
-                                    <TableCell
-                                        sx={{
-                                            fontWeight: 700
-                                        }}
-                                    >
-                                        Fecha
-                                    </TableCell>
-                                    <TableCell
-                                        sx={{
-                                            fontWeight: 700
-                                        }}
-                                    >
-                                        Documento
-                                    </TableCell>
-                                    <TableCell
-                                        sx={{
-                                            fontWeight: 700
-                                        }}
-                                    >
-                                        Total
-                                    </TableCell>
-                                    <TableCell
-                                        sx={{
-                                            fontWeight: 700
-                                        }}
-                                    >
-                                        Observaciones
-                                    </TableCell>
-                                    <TableCell
-                                        align="center"
-                                        sx={{
-                                            fontWeight: 700
-                                        }}
-                                    >
-                                        Acciones
-                                    </TableCell>
-                                </TableRow>
-                            </TableHead>
-                            <TableBody>
-                                {compras.map(
-                                    (compra, index) => (
+                                <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                >
+                                    Deslice horizontalmente
+                                    para ver todos los datos.
+                                </Typography>
+                            </Box>
+
+                        )}
+
+                        <TableContainer
+                            sx={{
+                                width: "100%",
+                                maxWidth: "100%",
+                                overflowX: "auto"
+                            }}
+                        >
+
+                            <Table
+                                aria-label="Registro de compras"
+                                size={isMobile ? "small" : "medium"}
+                                sx={{
+                                    ...tableStyle,
+                                    minWidth: 900
+                                }}
+                            >
+
+                                <TableHead>
+
+                                    <TableRow>
+
+                                        <TableCell>ID</TableCell>
+                                        <TableCell>Proveedor</TableCell>
+                                        <TableCell>Fecha</TableCell>
+                                        <TableCell>Documento Fiscal</TableCell>
+
+                                        <TableCell align="right">
+                                            Total
+                                        </TableCell>
+
+                                        <TableCell>Observaciones</TableCell>
+
+                                        <TableCell align="center">
+                                            Acciones
+                                        </TableCell>
+
+                                    </TableRow>
+
+                                </TableHead>
+
+                                <TableBody>
+
+                                    {compras.map((compra, index) => (
+
                                         <TableRow
                                             key={compra.id}
                                             sx={{
@@ -380,462 +903,724 @@ export default function Compras() {
                                                 }
                                             }}
                                         >
+
                                             <TableCell>
                                                 #{compra.id}
                                             </TableCell>
+
                                             <TableCell
-                                                sx={{
-                                                    fontWeight: 600
-                                                }}
+                                                sx={{ fontWeight: 600 }}
                                             >
                                                 {compra.proveedor}
                                             </TableCell>
-                                            <TableCell>
+
+                                            <TableCell
+                                                sx={{ whiteSpace: "nowrap" }}
+                                            >
                                                 {compra.fecha}
                                             </TableCell>
+
                                             <TableCell>
-                                                {compra.documentoFiscal ||
-                                                    "N/D"}
+                                                {compra.documentoFiscal || "N/D"}
                                             </TableCell>
+
                                             <TableCell
+                                                align="right"
+                                                sx={{ whiteSpace: "nowrap" }}
+                                            >
+                                                <Typography
+                                                    variant="body2"
+                                                    sx={{
+                                                        color: LOGO_GREEN,
+                                                        fontWeight: 800
+                                                    }}
+                                                >
+                                                    {formatearMoneda(
+                                                        compra.montoTotal
+                                                    )}
+                                                </Typography>
+                                            </TableCell>
+
+                                            <TableCell>
+                                                {compra.observaciones || "N/D"}
+                                            </TableCell>
+
+                                            <TableCell align="center">
+
+                                                <Box
+                                                    sx={{
+                                                        display: "flex",
+                                                        justifyContent: "center",
+                                                        gap: 1
+                                                    }}
+                                                >
+
+                                                    <Tooltip title="Ver detalle">
+
+                                                        <span>
+
+                                                            <IconButton
+                                                                size="small"
+                                                                aria-label={`Ver compra ${compra.id}`}
+                                                                disabled={operando}
+                                                                onClick={() =>
+                                                                    handleVerDetalle(compra)
+                                                                }
+                                                                sx={{
+                                                                    color: "#3b82f6",
+                                                                    backgroundColor:
+                                                                        "rgba(59,130,246,0.08)"
+                                                                }}
+                                                            >
+                                                                <VisibilityIcon fontSize="small" />
+                                                            </IconButton>
+
+                                                        </span>
+
+                                                    </Tooltip>
+
+                                                    <Tooltip title="Eliminar">
+
+                                                        <span>
+
+                                                            <IconButton
+                                                                size="small"
+                                                                aria-label={`Eliminar compra ${compra.id}`}
+                                                                disabled={operando}
+                                                                onClick={() =>
+                                                                    handleAbrirEliminar(compra)
+                                                                }
+                                                                sx={{
+                                                                    color: "#ef4444",
+                                                                    backgroundColor:
+                                                                        "rgba(239,68,68,0.08)"
+                                                                }}
+                                                            >
+                                                                <DeleteIcon fontSize="small" />
+                                                            </IconButton>
+
+                                                        </span>
+
+                                                    </Tooltip>
+
+                                                </Box>
+
+                                            </TableCell>
+
+                                        </TableRow>
+
+                                    ))}
+
+                                    {compras.length === 0 && (
+
+                                        <TableRow>
+
+                                            <TableCell
+                                                colSpan={7}
+                                                align="center"
                                                 sx={{
-                                                    fontWeight: 700,
-                                                    color: logoGreen
+                                                    py: 6,
+                                                    color: "#94a3b8"
                                                 }}
                                             >
-                                                $
-                                                {Number(
-                                                    compra.montoTotal
-                                                ).toFixed(2)}
+                                                No hay compras registradas.
                                             </TableCell>
-                                            <TableCell>
-                                                {compra.observaciones ||
-                                                    "N/D"}
-                                            </TableCell>
-                                            <TableCell align="center">
-                                                <Tooltip
-                                                    title="Ver detalles"
-                                                >
-                                                    <IconButton
-                                                        size="small"
-                                                        onClick={() =>
-                                                            handleVerDetalle(
-                                                                compra
-                                                            )
-                                                        }
-                                                        sx={{
-                                                            color: logoGreen,
-                                                            backgroundColor: "rgba(30,86,49,0.08)",
-                                                            mr: 1
-                                                        }}
-                                                    >
-                                                        <VisibilityIcon
-                                                            fontSize="small"
-                                                        />
-                                                    </IconButton>
-                                                </Tooltip>
-                                                <Tooltip
-                                                    title="Eliminar"
-                                                >
-                                                    <IconButton
-                                                        size="small"
-                                                        onClick={() =>
-                                                            handleEliminar(
-                                                                compra.id
-                                                            )
-                                                        }
-                                                        sx={{
-                                                            color: "#ef4444",
-                                                            backgroundColor: "rgba(239,68,68,0.08)"
-                                                        }}
-                                                    >
-                                                        <DeleteIcon
-                                                            fontSize="small"
-                                                        />
-                                                    </IconButton>
-                                                </Tooltip>
-                                            </TableCell>
+
                                         </TableRow>
-                                    )
-                                )}
-                                {compras.length === 0 && (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={7}
-                                            align="center"
-                                            sx={{
-                                                py: 6,
-                                                color: "#94a3b8"
-                                            }}
-                                        >
-                                            No hay compras registradas.
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </TableContainer>
-                )}
+
+                                    )}
+
+                                </TableBody>
+
+                            </Table>
+
+                        </TableContainer>
+
+
+                        {/* TOTAL DE REGISTROS */}
+
+                        <Box
+                            sx={{
+                                px: 2,
+                                py: 1.5,
+                                borderTop: "1px solid #e2e8f0",
+                                backgroundColor: "#f8fafc"
+                            }}
+                        >
+
+                            <Typography
+                                variant="caption"
+                                sx={{
+                                    color: "#64748b",
+                                    fontWeight: 600
+                                }}
+                            >
+                                Total de compras: {compras.length}
+                            </Typography>
+
+                        </Box>
+
+                    </>
+
+                ) : null}
+
             </Paper>
-            {/* ==================================
-                MODAL NUEVA COMPRA
-            ================================== */}
+
+
+            {/* =========================
+                FORMULARIO NUEVA COMPRA
+            ========================= */}
+
             <Dialog
                 open={openModal}
                 onClose={handleCerrarModal}
                 fullWidth
-                maxWidth="md"
-                PaperProps={{
-                    sx: {
-                        borderRadius: 4
+                fullScreen={isMobile}
+                maxWidth="lg"
+                scroll="paper"
+                disableEscapeKeyDown={guardando}
+                aria-labelledby="compra-dialog-title"
+                slotProps={{
+                    paper: {
+                        sx: {
+                            borderRadius: {
+                                xs: 0,
+                                sm: 4
+                            }
+                        }
                     }
                 }}
             >
-                <form onSubmit={handleSubmit}>
+
+                <Box
+                    component="form"
+                    onSubmit={handleSubmit}
+                    sx={{
+                        display: "flex",
+                        flexDirection: "column",
+                        flex: 1,
+                        minHeight: 0
+                    }}
+                >
+
                     <DialogTitle
+                        id="compra-dialog-title"
                         sx={{
                             display: "flex",
                             alignItems: "center",
                             gap: 1.5,
-                            px: 3,
-                            pt: 3
+                            fontWeight: 700,
+                            color: "#1e293b",
+                            px: { xs: 2, sm: 3 },
+                            py: 2.5
                         }}
                     >
+
                         <ShoppingCartIcon
-                            sx={{
-                                color: logoGreen
-                            }}
+                            sx={{ color: LOGO_GREEN }}
                         />
+
+                        Registrar Nueva Compra
+
+                    </DialogTitle>
+
+
+                    <DialogContent
+                        dividers
+                        sx={{
+                            px: { xs: 2, sm: 3 },
+                            py: 2,
+                            flex: 1,
+                            overflowY: "auto"
+                        }}
+                    >
+
+                        {/* INFORMACIÓN GENERAL */}
+
                         <Typography
-                            variant="h6"
+                            variant="subtitle1"
                             sx={{
-                                fontWeight: 700
+                                fontWeight: 700,
+                                color: "#1e293b",
+                                mb: 2
                             }}
                         >
-                            Registrar Nueva Compra
+                            Información general
                         </Typography>
-                    </DialogTitle>
-                    <DialogContent
-                        sx={{
-                            px: 3,
-                            py: 2
-                        }}
-                    >
-                        {/* DATOS GENERALES */}
+
+
                         <Box
                             sx={{
                                 display: "grid",
                                 gridTemplateColumns: {
-                                    xs: "1fr",
-                                    md: "1fr 1fr"
+                                    xs: "minmax(0, 1fr)",
+                                    sm: "repeat(2, minmax(0, 1fr))"
                                 },
                                 gap: 2.5,
                                 pt: 1
                             }}
                         >
+
                             <TextField
                                 select
+                                name="proveedorId"
                                 label="Proveedor"
-                                required
                                 fullWidth
-                                value={
-                                    compraActual.proveedorId
-                                }
-                                onChange={(e) =>
-                                    setCompraActual({
-                                        ...compraActual,
-                                        proveedorId:
-                                        e.target.value
-                                    })
-                                }
+                                required
+                                disabled={guardando}
+                                value={compraActual.proveedorId}
+                                onChange={handleChange}
+                                sx={inputStyle}
                             >
-                                {proveedores.map(
-                                    (proveedor) => (
-                                        <MenuItem
-                                            key={proveedor.id}
-                                            value={proveedor.id}
-                                        >
-                                            {
-                                                proveedor.nombreRazonSocial
-                                            }
-                                        </MenuItem>
-                                    )
-                                )}
+
+                                {proveedores.map((proveedor) => (
+
+                                    <MenuItem
+                                        key={proveedor.id}
+                                        value={proveedor.id}
+                                    >
+                                        {proveedor.nombreRazonSocial}
+                                    </MenuItem>
+
+                                ))}
+
                             </TextField>
+
+
                             <TextField
+                                name="fecha"
                                 label="Fecha"
                                 type="date"
-                                required
                                 fullWidth
-                                InputLabelProps={{
-                                    shrink: true
+                                required
+                                disabled={guardando}
+                                value={compraActual.fecha}
+                                onChange={handleChange}
+                                slotProps={{
+                                    inputLabel: {
+                                        shrink: true
+                                    }
                                 }}
-                                value={
-                                    compraActual.fecha
-                                }
-                                onChange={(e) =>
-                                    setCompraActual({
-                                        ...compraActual,
-                                        fecha:
-                                        e.target.value
-                                    })
-                                }
+                                sx={inputStyle}
                             />
+
+
                             <TextField
+                                name="documentoFiscal"
                                 label="Documento Fiscal"
                                 fullWidth
-                                value={
-                                    compraActual.documentoFiscal
-                                }
-                                onChange={(e) =>
-                                    setCompraActual({
-                                        ...compraActual,
-                                        documentoFiscal:
-                                        e.target.value
-                                    })
-                                }
+                                disabled={guardando}
+                                value={compraActual.documentoFiscal}
+                                onChange={handleChange}
+                                sx={{
+                                    ...inputStyle,
+                                    gridColumn: "1 / -1"
+                                }}
                             />
+
+
                             <TextField
+                                name="observaciones"
                                 label="Observaciones"
                                 fullWidth
-                                value={
-                                    compraActual.observaciones
-                                }
-                                onChange={(e) =>
-                                    setCompraActual({
-                                        ...compraActual,
-                                        observaciones:
-                                        e.target.value
-                                    })
-                                }
+                                multiline
+                                minRows={2}
+                                disabled={guardando}
+                                value={compraActual.observaciones}
+                                onChange={handleChange}
+                                sx={{
+                                    ...inputStyle,
+                                    gridColumn: "1 / -1"
+                                }}
                             />
+
                         </Box>
+
+
                         <Divider sx={{ my: 3 }} />
-                        {/* DETALLES */}
+
+
+                        {/* CABECERA DE DETALLES */}
+
                         <Box
                             sx={{
                                 display: "flex",
+                                flexDirection: {
+                                    xs: "column",
+                                    sm: "row"
+                                },
                                 justifyContent: "space-between",
-                                alignItems: "center",
+                                alignItems: {
+                                    xs: "stretch",
+                                    sm: "center"
+                                },
+                                gap: 2,
                                 mb: 2
                             }}
                         >
-                            <Typography
-                                variant="h6"
-                                sx={{
-                                    fontWeight: 700
-                                }}
-                            >
-                                Detalle de Compra
-                            </Typography>
+
+                            <Box>
+
+                                <Typography
+                                    variant="subtitle1"
+                                    sx={{
+                                        fontWeight: 700,
+                                        color: "#1e293b"
+                                    }}
+                                >
+                                    Detalles de compra
+                                </Typography>
+
+                                <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                >
+                                    {compraActual.detalles.length}
+                                    {" "}líneas de compra
+                                </Typography>
+
+                            </Box>
+
                             <Button
+                                variant="outlined"
                                 startIcon={<AddIcon />}
                                 onClick={agregarDetalle}
-                                sx={{
-                                    color: logoGreen,
-                                    textTransform: "none",
-                                    fontWeight: 600
-                                }}
+                                disabled={guardando}
+                                sx={buttonStyle}
                             >
                                 Agregar Insumo
                             </Button>
+
                         </Box>
+
+
+                        {/* DETALLES DINÁMICOS */}
+
                         {compraActual.detalles.map(
-                            (detalle, index) => (
-                                <Paper
-                                    key={index}
-                                    elevation={0}
-                                    sx={{
-                                        p: 2,
-                                        mb: 2,
-                                        borderRadius: 3,
-                                        border: "1px solid #e2e8f0",
-                                        backgroundColor: "#f8fafc"
-                                    }}
-                                >
-                                    <Box
+                            (detalle, index) => {
+
+                                const insumoSeleccionado =
+                                    insumos.find(
+                                        (insumo) =>
+                                            String(insumo.id) ===
+                                            String(detalle.insumoId)
+                                    );
+
+                                return (
+
+                                    <Paper
+                                        key={detalle.localId}
+                                        elevation={0}
                                         sx={{
-                                            display: "grid",
-                                            gridTemplateColumns: {
-                                                xs: "1fr",
-                                                md: "2fr 1fr 1fr 1fr auto"
-                                            },
-                                            gap: 2,
-                                            alignItems:
-                                                "center"
+                                            p: { xs: 2, md: 2.5 },
+                                            mb: 2,
+                                            borderRadius: 3,
+                                            border: "1px solid #e2e8f0",
+                                            backgroundColor: "#f8fafc"
                                         }}
                                     >
-                                        {/* INSUMO */}
-                                        <TextField
-                                            select
-                                            label="Insumo"
-                                            required
-                                            value={
-                                                detalle.insumoId
-                                            }
-                                            onChange={(
-                                                e
-                                            ) =>
-                                                actualizarDetalle(
-                                                    index,
-                                                    "insumoId",
-                                                    e.target
-                                                        .value
-                                                )
-                                            }
-                                        >
-                                            {insumos.map(
-                                                (
-                                                    insumo
-                                                ) => (
 
-                                                    <MenuItem
-                                                        key={
-                                                            insumo.id
+                                        {/* ENCABEZADO DEL DETALLE */}
+
+                                        <Box
+                                            sx={{
+                                                display: "flex",
+                                                alignItems: "center",
+                                                justifyContent: "space-between",
+                                                mb: 2
+                                            }}
+                                        >
+
+                                            <Typography
+                                                variant="body2"
+                                                sx={{
+                                                    fontWeight: 700,
+                                                    color: "#475569"
+                                                }}
+                                            >
+                                                Insumo #{index + 1}
+                                            </Typography>
+
+                                            <Tooltip title="Eliminar detalle">
+
+                                                <span>
+
+                                                    <IconButton
+                                                        size="small"
+                                                        color="error"
+                                                        aria-label={`Eliminar detalle ${index + 1}`}
+                                                        disabled={
+                                                            guardando ||
+                                                            compraActual.detalles.length <= 1
                                                         }
-                                                        value={
-                                                            insumo.id
+                                                        onClick={() =>
+                                                            eliminarDetalle(
+                                                                detalle.localId
+                                                            )
                                                         }
                                                     >
-                                                        {
-                                                            insumo.nombre
-                                                        }
-                                                    </MenuItem>
+                                                        <DeleteIcon />
+                                                    </IconButton>
 
-                                                )
-                                            )}
-                                        </TextField>
-                                        {/* CANTIDAD */}
-                                        <TextField
-                                            label="Cantidad"
-                                            type="number"
-                                            required
-                                            inputProps={{
-                                                min: 1
+                                                </span>
+
+                                            </Tooltip>
+
+                                        </Box>
+
+
+                                        {/* CAMPOS DEL DETALLE */}
+
+                                        <Box
+                                            sx={{
+                                                display: "grid",
+                                                gridTemplateColumns: {
+                                                    xs: "repeat(2, minmax(0, 1fr))",
+                                                    md: "2fr 1fr 1fr 1fr"
+                                                },
+                                                gap: 2
                                             }}
-                                            value={
-                                                detalle.cantidad
-                                            }
-                                            onChange={(
-                                                e
-                                            ) =>
-                                                actualizarDetalle(
-                                                    index,
-                                                    "cantidad",
-                                                    e.target
-                                                        .value
-                                                )
-                                            }
-                                        />
-                                        {/* PRECIO */}
-                                        <TextField
-                                            label="Precio Unit."
-                                            type="number"
-                                            required
-                                            inputProps={{
-                                                min: 0,
-                                                step: "0.01"
-                                            }}
-                                            value={
-                                                detalle.precioUnitario
-                                            }
-                                            onChange={(
-                                                e
-                                            ) =>
-                                                actualizarDetalle(
-                                                    index,
-                                                    "precioUnitario",
-                                                    e.target
-                                                        .value
-                                                )
-                                            }
-                                        />
-                                        {/* SUBTOTAL */}
-                                        <TextField
-                                            label="Subtotal"
-                                            value={
-                                                `$${calcularSubtotal(
-                                                    detalle
-                                                ).toFixed(
-                                                    2
-                                                )}`
-                                            }
-                                            InputProps={{
-                                                readOnly:
-                                                    true
-                                            }}
-                                        />
-                                        {/* ELIMINAR DETALLE */}
-                                        <Tooltip
-                                            title="Eliminar detalle"
                                         >
-                                            <IconButton
-                                                color="error"
-                                                onClick={() =>
-                                                    eliminarDetalle(
-                                                        index
+
+                                            <TextField
+                                                select
+                                                label="Insumo"
+                                                required
+                                                fullWidth
+                                                disabled={guardando}
+                                                value={detalle.insumoId}
+                                                onChange={(e) =>
+                                                    actualizarDetalle(
+                                                        detalle.localId,
+                                                        "insumoId",
+                                                        e.target.value
                                                     )
                                                 }
+                                                sx={{
+                                                    ...inputStyle,
+                                                    gridColumn: {
+                                                        xs: "1 / -1",
+                                                        md: "auto"
+                                                    }
+                                                }}
                                             >
-                                                <DeleteIcon />
-                                            </IconButton>
-                                        </Tooltip>
-                                    </Box>
-                                </Paper>
-                            )
+
+                                                {insumos.map((insumo) => (
+
+                                                    <MenuItem
+                                                        key={insumo.id}
+                                                        value={insumo.id}
+                                                    >
+                                                        {insumo.nombre}
+                                                    </MenuItem>
+
+                                                ))}
+
+                                            </TextField>
+
+
+                                            <TextField
+                                                label="Cantidad"
+                                                type="number"
+                                                required
+                                                fullWidth
+                                                disabled={guardando}
+                                                value={detalle.cantidad}
+                                                onChange={(e) =>
+                                                    actualizarDetalle(
+                                                        detalle.localId,
+                                                        "cantidad",
+                                                        e.target.value
+                                                    )
+                                                }
+                                                slotProps={{
+                                                    htmlInput: {
+                                                        min: 0,
+                                                        step: "any"
+                                                    }
+                                                }}
+                                                sx={inputStyle}
+                                            />
+
+
+                                            <TextField
+                                                label="Precio Unitario ($)"
+                                                type="number"
+                                                required
+                                                fullWidth
+                                                disabled={guardando}
+                                                value={detalle.precioUnitario}
+                                                onChange={(e) =>
+                                                    actualizarDetalle(
+                                                        detalle.localId,
+                                                        "precioUnitario",
+                                                        e.target.value
+                                                    )
+                                                }
+                                                slotProps={{
+                                                    htmlInput: {
+                                                        min: 0,
+                                                        step: "any"
+                                                    }
+                                                }}
+                                                sx={inputStyle}
+                                            />
+
+
+                                            <TextField
+                                                label="Subtotal"
+                                                fullWidth
+                                                value={formatearMoneda(
+                                                    calcularSubtotal(detalle)
+                                                )}
+                                                slotProps={{
+                                                    input: {
+                                                        readOnly: true
+                                                    }
+                                                }}
+                                                sx={{
+                                                    ...inputStyle,
+                                                    gridColumn: {
+                                                        xs: "1 / -1",
+                                                        md: "auto"
+                                                    },
+                                                    "& .MuiInputBase-input": {
+                                                        fontWeight: 700,
+                                                        color: LOGO_GREEN
+                                                    }
+                                                }}
+                                            />
+
+                                        </Box>
+
+
+                                        {/* INFORMACIÓN DEL INSUMO */}
+
+                                        {insumoSeleccionado && (
+
+                                            <Box
+                                                sx={{
+                                                    display: "flex",
+                                                    flexWrap: "wrap",
+                                                    gap: 2,
+                                                    mt: 1.5
+                                                }}
+                                            >
+
+                                                <Typography
+                                                    variant="caption"
+                                                    color="text.secondary"
+                                                >
+                                                    Unidad:{" "}
+                                                    {insumoSeleccionado.unidadMedida || "N/D"}
+                                                </Typography>
+
+                                                <Typography
+                                                    variant="caption"
+                                                    color="text.secondary"
+                                                >
+                                                    Stock actual:{" "}
+                                                    {insumoSeleccionado.stockActual ?? "N/D"}
+                                                </Typography>
+
+                                            </Box>
+
+                                        )}
+
+                                    </Paper>
+
+                                );
+                            }
                         )}
-                        {/* TOTAL */}
+
+                    </DialogContent>
+
+
+                    {/* =========================
+                        TOTAL Y BOTONES
+                    ========================= */}
+
+                    <Box
+                        sx={{
+                            px: { xs: 2, sm: 3 },
+                            py: 2,
+                            backgroundColor: "#ffffff",
+                            flexShrink: 0
+                        }}
+                    >
+
                         <Box
                             sx={{
                                 display: "flex",
-                                justifyContent:
-                                    "flex-end",
-                                mt: 3
+                                justifyContent: "flex-end"
                             }}
                         >
+
                             <Paper
                                 elevation={0}
                                 sx={{
+                                    width: {
+                                        xs: "100%",
+                                        sm: "auto"
+                                    },
+                                    minWidth: {
+                                        sm: 230
+                                    },
                                     px: 3,
-                                    py: 2,
+                                    py: 1.5,
                                     borderRadius: 3,
-                                    backgroundColor: "rgba(30,86,49,0.08)",
-                                    border: "1px solid rgba(30,86,49,0.20)"
+                                    backgroundColor:
+                                        "rgba(30,86,49,0.08)",
+                                    border:
+                                        "1px solid rgba(30,86,49,0.20)"
                                 }}
                             >
+
                                 <Typography
                                     variant="body2"
                                     color="text.secondary"
                                 >
-                                    Total Compra
+                                    Total preliminar
                                 </Typography>
+
                                 <Typography
                                     variant="h4"
                                     sx={{
                                         fontWeight: 800,
-                                        color:
-                                        logoGreen
+                                        color: LOGO_GREEN,
+                                        fontSize: {
+                                            xs: "1.75rem",
+                                            sm: "2rem"
+                                        },
+                                        overflowWrap: "anywhere"
                                     }}
                                 >
-                                    $
-                                    {calcularTotal().toFixed(
-                                        2
-                                    )}
+                                    {formatearMoneda(totalCompra)}
                                 </Typography>
+
                             </Paper>
+
                         </Box>
-                    </DialogContent>
+
+                    </Box>
+
+
                     <DialogActions
                         sx={{
-                            px: 3,
-                            pb: 3
+                            px: { xs: 2, sm: 3 },
+                            pb: 2.5,
+                            gap: 1
                         }}
                     >
+
                         <Button
-                            onClick={
-                                handleCerrarModal
-                            }
+                            onClick={handleCerrarModal}
+                            disabled={guardando}
                             sx={{
+                                flex: {
+                                    xs: 1,
+                                    sm: "initial"
+                                },
                                 color: "#64748b",
                                 textTransform: "none",
                                 fontWeight: 600
@@ -843,117 +1628,474 @@ export default function Compras() {
                         >
                             Cancelar
                         </Button>
+
                         <Button
                             type="submit"
                             variant="outlined"
+                            disabled={guardando}
                             sx={{
-                                color: logoGreen,
-                                borderColor: logoGreen,
-                                borderRadius: "10px",
-                                px: 3,
-                                fontWeight: 600,
-                                textTransform: "none"
+                                ...buttonStyle,
+                                flex: {
+                                    xs: 1,
+                                    sm: "initial"
+                                },
+                                minWidth: 130
                             }}
                         >
-                            Guardar Compra
+
+                            {guardando ? (
+
+                                <CircularProgress
+                                    size={22}
+                                    aria-label="Guardando compra"
+                                    sx={{ color: LOGO_GREEN }}
+                                />
+
+                            ) : (
+
+                                "Guardar Compra"
+
+                            )}
+
                         </Button>
+
                     </DialogActions>
-                </form>
+
+                </Box>
+
             </Dialog>
-            {/* ==================================
-                MODAL VER DETALLES
-            ================================== */}
+
+
+            {/* =========================
+                CONSULTAR COMPRA
+            ========================= */}
+
             <Dialog
                 open={openDetalle}
-                onClose={() =>
-                    setOpenDetalle(false)
-                }
+                onClose={handleCerrarDetalle}
                 fullWidth
+                fullScreen={isMobile}
                 maxWidth="md"
+                scroll="paper"
+                aria-labelledby="detalle-compra-title"
+                slotProps={{
+                    paper: {
+                        sx: {
+                            borderRadius: {
+                                xs: 0,
+                                sm: 4
+                            }
+                        }
+                    }
+                }}
             >
-                <DialogTitle>
-                    Detalle de Compra
+
+                <DialogTitle
+                    id="detalle-compra-title"
+                    sx={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 1.5,
+                        fontWeight: 700,
+                        color: "#1e293b"
+                    }}
+                >
+
+                    <ShoppingCartIcon
+                        sx={{ color: LOGO_GREEN }}
+                    />
+
+                    Detalle de Compra #{compraSeleccionada?.id}
+
                 </DialogTitle>
-                <DialogContent>
+
+
+                <DialogContent
+                    dividers
+                    sx={{
+                        px: { xs: 2, sm: 3 },
+                        py: 2
+                    }}
+                >
+
                     {compraSeleccionada && (
+
                         <>
-                            <Typography
+
+                            {/* INFORMACIÓN DE LA COMPRA */}
+
+                            <Paper
+                                elevation={0}
                                 sx={{
-                                    mb: 2
+                                    p: 2,
+                                    mb: 3,
+                                    borderRadius: 3,
+                                    backgroundColor: "#f8fafc",
+                                    border: "1px solid #e2e8f0"
                                 }}
                             >
-                                <strong>
-                                    Proveedor:
-                                </strong>{" "}
-                                {
-                                    compraSeleccionada.proveedor
-                                }
-                            </Typography>
-                            <TableContainer>
-                                <Table>
+
+                                <Box
+                                    sx={{
+                                        display: "grid",
+                                        gridTemplateColumns: {
+                                            xs: "minmax(0, 1fr)",
+                                            sm: "repeat(2, minmax(0, 1fr))"
+                                        },
+                                        gap: 2
+                                    }}
+                                >
+
+                                    {[
+                                        {
+                                            label: "Proveedor",
+                                            value: compraSeleccionada.proveedor
+                                        },
+                                        {
+                                            label: "Fecha",
+                                            value: compraSeleccionada.fecha
+                                        },
+                                        {
+                                            label: "Documento Fiscal",
+                                            value: compraSeleccionada.documentoFiscal
+                                        },
+                                        {
+                                            label: "Observaciones",
+                                            value: compraSeleccionada.observaciones
+                                        }
+                                    ].map((campo) => (
+
+                                        <Box key={campo.label}>
+
+                                            <Typography
+                                                variant="caption"
+                                                color="text.secondary"
+                                            >
+                                                {campo.label}
+                                            </Typography>
+
+                                            <Typography
+                                                variant="body2"
+                                                sx={{
+                                                    fontWeight: 600,
+                                                    overflowWrap: "anywhere"
+                                                }}
+                                            >
+                                                {campo.value || "N/D"}
+                                            </Typography>
+
+                                        </Box>
+
+                                    ))}
+
+                                </Box>
+
+                            </Paper>
+
+
+                            {/* TABLA DE DETALLES */}
+
+                            <TableContainer
+                                component={Paper}
+                                elevation={0}
+                                sx={{
+                                    border: "1px solid #e2e8f0",
+                                    borderRadius: 3,
+                                    overflowX: "auto"
+                                }}
+                            >
+
+                                <Table
+                                    size="small"
+                                    aria-label="Insumos de la compra"
+                                    sx={{
+                                        ...tableStyle,
+                                        minWidth: 500
+                                    }}
+                                >
+
                                     <TableHead>
+
                                         <TableRow>
+
                                             <TableCell>Insumo</TableCell>
-                                            <TableCell>Cantidad</TableCell>
-                                            <TableCell>Precio</TableCell>
-                                            <TableCell>Subtotal</TableCell>
+
+                                            <TableCell align="right">
+                                                Cantidad
+                                            </TableCell>
+
+                                            <TableCell align="right">
+                                                Precio
+                                            </TableCell>
+
+                                            <TableCell align="right">
+                                                Subtotal
+                                            </TableCell>
+
                                         </TableRow>
+
                                     </TableHead>
+
                                     <TableBody>
+
                                         {compraSeleccionada.detalles?.map(
-                                            (
-                                                detalle
-                                            ) => (
+                                            (detalle, index) => (
+
                                                 <TableRow
-                                                    key={
-                                                        detalle.id
-                                                    }
+                                                    key={detalle.id ?? index}
                                                 >
+
                                                     <TableCell>
-                                                        {
-                                                            detalle.nombreInsumo
-                                                        }
+                                                        {detalle.nombreInsumo}
                                                     </TableCell>
-                                                    <TableCell>
-                                                        {
-                                                            detalle.cantidad
-                                                        }
+
+                                                    <TableCell align="right">
+                                                        {detalle.cantidad}
                                                     </TableCell>
-                                                    <TableCell>
-                                                        $
-                                                        {Number(
+
+                                                    <TableCell align="right">
+                                                        {formatearMoneda(
                                                             detalle.precioUnitario
-                                                        ).toFixed(
-                                                            2
                                                         )}
                                                     </TableCell>
-                                                    <TableCell>
-                                                        $
-                                                        {Number(
+
+                                                    <TableCell
+                                                        align="right"
+                                                        sx={{ fontWeight: 600 }}
+                                                    >
+                                                        {formatearMoneda(
                                                             detalle.subtotal
-                                                        ).toFixed(
-                                                            2
                                                         )}
                                                     </TableCell>
+
                                                 </TableRow>
+
                                             )
                                         )}
+
+                                        {!compraSeleccionada.detalles?.length && (
+
+                                            <TableRow>
+
+                                                <TableCell
+                                                    colSpan={4}
+                                                    align="center"
+                                                    sx={{ py: 3 }}
+                                                >
+                                                    No hay detalles disponibles.
+                                                </TableCell>
+
+                                            </TableRow>
+
+                                        )}
+
                                     </TableBody>
+
                                 </Table>
+
                             </TableContainer>
+
+
+                            {/* TOTAL DEFINITIVO DEL BACKEND */}
+
+                            <Box
+                                sx={{
+                                    mt: 3,
+                                    p: 2,
+                                    textAlign: "right",
+                                    borderRadius: 3,
+                                    backgroundColor:
+                                        "rgba(30,86,49,0.08)"
+                                }}
+                            >
+
+                                <Typography
+                                    variant="body2"
+                                    color="text.secondary"
+                                >
+                                    Total registrado
+                                </Typography>
+
+                                <Typography
+                                    variant="h4"
+                                    sx={{
+                                        color: LOGO_GREEN,
+                                        fontWeight: 800,
+                                        overflowWrap: "anywhere"
+                                    }}
+                                >
+                                    {formatearMoneda(
+                                        compraSeleccionada.montoTotal
+                                    )}
+                                </Typography>
+
+                            </Box>
+
                         </>
+
                     )}
+
                 </DialogContent>
-                <DialogActions>
+
+                <DialogActions sx={{ p: 2.5 }}>
+
                     <Button
-                        onClick={() =>
-                            setOpenDetalle(false)
-                        }
+                        variant="outlined"
+                        onClick={handleCerrarDetalle}
+                        sx={buttonStyle}
                     >
                         Cerrar
                     </Button>
+
                 </DialogActions>
+
             </Dialog>
+
+
+            {/* =========================
+                CONFIRMAR ELIMINACIÓN
+            ========================= */}
+
+            <Dialog
+                open={Boolean(compraEliminar)}
+                onClose={handleCerrarEliminar}
+                fullWidth
+                maxWidth="xs"
+                disableEscapeKeyDown={eliminando}
+                aria-labelledby="eliminar-compra-title"
+                slotProps={{
+                    paper: {
+                        sx: { borderRadius: 4 }
+                    }
+                }}
+            >
+
+                <DialogTitle
+                    id="eliminar-compra-title"
+                    sx={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 1.5,
+                        fontWeight: 700
+                    }}
+                >
+
+                    <DeleteIcon color="error" />
+
+                    Eliminar Compra
+
+                </DialogTitle>
+
+
+                <DialogContent>
+
+                    <DialogContentText>
+                        ¿Deseas eliminar la compra
+                        #{compraEliminar?.id}?
+                    </DialogContentText>
+
+
+                    <Box
+                        sx={{
+                            mt: 2,
+                            p: 2,
+                            borderRadius: 2,
+                            backgroundColor: "#f8fafc",
+                            border: "1px solid #e2e8f0"
+                        }}
+                    >
+
+                        <Typography
+                            variant="body2"
+                            sx={{ fontWeight: 600 }}
+                        >
+                            Proveedor: {compraEliminar?.proveedor}
+                        </Typography>
+
+                        <Typography
+                            variant="body2"
+                            color="text.secondary"
+                            sx={{ mt: 0.5 }}
+                        >
+                            Fecha: {compraEliminar?.fecha}
+                        </Typography>
+
+                        <Typography
+                            variant="h6"
+                            sx={{
+                                color: LOGO_GREEN,
+                                fontWeight: 800,
+                                mt: 1
+                            }}
+                        >
+                            {formatearMoneda(
+                                compraEliminar?.montoTotal
+                            )}
+                        </Typography>
+
+                    </Box>
+
+
+                    <Alert
+                        severity="warning"
+                        sx={{ mt: 2, borderRadius: 2 }}
+                    >
+                        Esta operación está relacionada con
+                        movimientos de inventario. Verifica
+                        la compra antes de continuar.
+                    </Alert>
+
+                </DialogContent>
+
+
+                <DialogActions sx={{ px: 3, pb: 3 }}>
+
+                    <Button
+                        onClick={handleCerrarEliminar}
+                        disabled={eliminando}
+                        sx={{
+                            color: "#64748b",
+                            textTransform: "none",
+                            fontWeight: 600
+                        }}
+                    >
+                        Cancelar
+                    </Button>
+
+                    <Button
+                        variant="contained"
+                        color="error"
+                        onClick={handleEliminar}
+                        disabled={eliminando}
+                        sx={{
+                            minWidth: 100,
+                            borderRadius: "10px",
+                            textTransform: "none",
+                            fontWeight: 600,
+                            boxShadow: "none"
+                        }}
+                    >
+
+                        {eliminando ? (
+
+                            <CircularProgress
+                                size={22}
+                                color="inherit"
+                                aria-label="Eliminando compra"
+                            />
+
+                        ) : (
+
+                            "Eliminar"
+
+                        )}
+
+                    </Button>
+
+                </DialogActions>
+
+            </Dialog>
+
         </Box>
     );
 }

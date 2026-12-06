@@ -4,7 +4,7 @@ export const listarInsumo = () => {
     return api.get("/insumos");
 };
 
-export const crearInsumo  = (cliente) => {
+export const crearInsumo  = (insumo) => {
     return api.post("/insumos", insumo);
 };
 

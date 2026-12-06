@@ -1,338 +1,1379 @@
 import { useEffect, useState } from "react";
+
 import {
-    Box, Typography, Paper, Button, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, CircularProgress, Alert, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Tooltip
+    Box,
+    Typography,
+    Paper,
+    Button,
+    Table,
+    TableBody,
+    TableCell,
+    TableContainer,
+    TableHead,
+    TableRow,
+    IconButton,
+    CircularProgress,
+    Alert,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogActions,
+    DialogContentText,
+    TextField,
+    Tooltip,
+    useMediaQuery
 } from "@mui/material";
+
+import { useTheme } from "@mui/material/styles";
 
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
-import { listarClientes, crearCliente, actualizarCliente, eliminarCliente } from "../services/clienteService";
+import RefreshIcon from "@mui/icons-material/Refresh";
 
-const logoGreen = "#1E5631";
+import {
+    listarClientes,
+    crearCliente,
+    actualizarCliente,
+    eliminarCliente
+} from "../services/clienteService";
+
+import { useNotification } from "../contexts/NotificationContext";
+import { LOGO_GREEN } from "../layouts/layoutConfig";
+
+
+// Estado inicial del formulario
+
 const initialState = {
     nombreRazonSocial: "",
     duiNit: "",
-    nrc:"",
+    nrc: "",
     direccion: "",
     telefono: "",
     correo: ""
 };
 
+
+// Configuración de los campos
+
+const campos = [
+    {
+        name: "nombreRazonSocial",
+        label: "Nombre / Razón Social",
+        required: true
+    },
+    {
+        name: "duiNit",
+        label: "DUI / NIT",
+        required: true
+    },
+    {
+        name: "nrc",
+        label: "NRC",
+        required: true
+    },
+    {
+        name: "direccion",
+        label: "Dirección",
+        required: true
+    },
+    {
+        name: "telefono",
+        label: "Teléfono",
+        type: "tel"
+    },
+    {
+        name: "correo",
+        label: "Correo Electrónico",
+        type: "email"
+    }
+];
+
+
+// Configuración de las columnas
+
+const columnas = [
+    "ID",
+    "Nombre / Razón Social",
+    "DUI / NIT",
+    "NRC",
+    "Dirección",
+    "Teléfono",
+    "Correo",
+    "Acciones"
+];
+
+
 export default function Clientes() {
+
+    // Configuración general
+
+    const notify = useNotification();
+
+    const theme = useTheme();
+
+    const isMobile = useMediaQuery(
+        theme.breakpoints.down("sm")
+    );
+
+
+    // Estados de la tabla
+
     const [clientes, setClientes] = useState([]);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
+
+    // Estados del formulario
+
     const [openModal, setOpenModal] = useState(false);
-    const [clienteActual, setClienteActual] = useState(initialState);
+
+    const [clienteActual, setClienteActual] =
+        useState({ ...initialState });
+
     const [isEditing, setIsEditing] = useState(false);
+
+    const [guardando, setGuardando] = useState(false);
+
+
+    // Estados de eliminación
+
+    const [clienteEliminar, setClienteEliminar] =
+        useState(null);
+
+    const [eliminando, setEliminando] = useState(false);
+
+
+    // Carga inicial
 
     useEffect(() => {
         cargarClientes();
     }, []);
 
+
+    // Listar clientes
+
     const cargarClientes = async () => {
+
         try {
+
             setCargando(true);
             setError("");
+
             const respuesta = await listarClientes();
+
             setClientes(respuesta.data);
+
         } catch (err) {
-            console.error(err);
-            setError("No se pudieron cargar los clientes.");
+
+            console.error(
+                "Error cargando clientes:",
+                err
+            );
+
+            setError(
+                "No se pudieron cargar los clientes."
+            );
+
         } finally {
+
             setCargando(false);
         }
     };
 
+
+    // Abrir formulario de creación
+
     const handleAbrirCrear = () => {
-        setClienteActual(initialState);
+
+        setClienteActual({ ...initialState });
+
         setIsEditing(false);
+
         setOpenModal(true);
     };
+
+
+    // Abrir formulario de edición
 
     const handleAbrirEditar = (cliente) => {
-        setClienteActual(cliente);
+
+        setClienteActual({ ...cliente });
+
         setIsEditing(true);
+
         setOpenModal(true);
     };
 
+
+    // Cerrar formulario
+
     const handleCerrarModal = () => {
+
         setOpenModal(false);
-        setClienteActual(initialState);
+
+        setClienteActual({ ...initialState });
+
+        setIsEditing(false);
     };
+
+
+    // Actualizar campos del formulario
+
+    const handleChange = (e) => {
+
+        const { name, value } = e.target;
+
+        setClienteActual((previous) => ({
+            ...previous,
+            [name]: value
+        }));
+    };
+
+
+    // Crear o actualizar cliente
 
     const handleSubmit = async (e) => {
+
         e.preventDefault();
+
+        if (guardando) return;
+
+        setGuardando(true);
+
         try {
+
             if (isEditing) {
-                await actualizarCliente(clienteActual.id, clienteActual);
+
+                await actualizarCliente(
+                    clienteActual.id,
+                    clienteActual
+                );
+
+                notify(
+                    "Cliente actualizado correctamente.",
+                    "success"
+                );
+
             } else {
+
                 await crearCliente(clienteActual);
+
+                notify(
+                    "Cliente registrado correctamente.",
+                    "success"
+                );
             }
-            await cargarClientes();
+
             handleCerrarModal();
+
+            await cargarClientes();
+
         } catch (err) {
-            console.error(err);
-            setError("No se pudo guardar el cliente.");
+
+            console.error(
+                "Error guardando cliente:",
+                err
+            );
+
+            notify(
+                "No se pudo guardar el cliente.",
+                "error"
+            );
+
+        } finally {
+
+            setGuardando(false);
         }
     };
 
-    const handleEliminar = async (id) => {
-        if (!window.confirm("¿Deseas eliminar este cliente?")) {
-            return;
-        }
+
+    // Abrir confirmación de eliminación
+
+    const handleAbrirEliminar = (cliente) => {
+
+        setClienteEliminar(cliente);
+    };
+
+
+    // Cerrar confirmación de eliminación
+
+    const handleCerrarEliminar = () => {
+
+        if (eliminando) return;
+
+        setClienteEliminar(null);
+    };
+
+
+    // Eliminar cliente
+
+    const handleEliminar = async () => {
+
+        if (!clienteEliminar || eliminando) return;
+
+        setEliminando(true);
+
         try {
-            await eliminarCliente(id);
+
+            await eliminarCliente(
+                clienteEliminar.id
+            );
+
+            notify(
+                "Cliente eliminado correctamente.",
+                "success"
+            );
+
+            setClienteEliminar(null);
+
             await cargarClientes();
+
         } catch (err) {
-            console.error(err);
-            setError("No se pudo eliminar el cliente.");
+
+            console.error(
+                "Error eliminando cliente:",
+                err
+            );
+
+            notify(
+                "No se pudo eliminar el cliente.",
+                "error"
+            );
+
+        } finally {
+
+            setEliminando(false);
         }
     };
+
 
     return (
-        <Box sx={{ p: 1 }}>
-            {/* Cabecera estilizada */}
+
+        <Box
+            sx={{
+                p: { xs: 0, sm: 1 },
+                minWidth: 0
+            }}
+        >
+
+            {/* =========================
+                CABECERA
+            ========================= */}
+
             <Box
                 sx={{
                     display: "flex",
+
+                    flexDirection: {
+                        xs: "column",
+                        sm: "row"
+                    },
+
                     justifyContent: "space-between",
-                    alignItems: "center",
-                    mb: 4,
+
+                    alignItems: {
+                        xs: "stretch",
+                        sm: "center"
+                    },
+
+                    gap: 2,
+
+                    mb: { xs: 2.5, md: 4 },
+
                     backgroundColor: "#ffffff",
-                    p: 3,
+
+                    p: { xs: 2, md: 3 },
+
                     borderRadius: 4,
-                    boxShadow: "0px 2px 4px rgba(0,0,0,0.02)",
+
+                    boxShadow:
+                        "0px 2px 4px rgba(0,0,0,0.02)",
+
                     border: "1px solid #f1f5f9"
                 }}
             >
-                <Box>
-                    <Typography variant="h5" sx={{ fontWeight: 800, color: "#1e293b", letterSpacing: "-0.5px" }}>
+
+                <Box sx={{ minWidth: 0 }}>
+
+                    <Typography
+                        component="h1"
+                        variant="h5"
+                        sx={{
+                            fontWeight: 800,
+
+                            color: "#1e293b",
+
+                            letterSpacing: "-0.5px",
+
+                            fontSize: {
+                                xs: "1.25rem",
+                                sm: "1.5rem"
+                            }
+                        }}
+                    >
                         Directorio de Clientes
                     </Typography>
-                    <Typography variant="body2" sx={{ color: "#64748b", mt: 0.5 }}>
-                        Gestión y control de cartera de clientes de GASPRYMAR
+
+                    <Typography
+                        variant="body2"
+                        sx={{
+                            color: "#64748b",
+                            mt: 0.5,
+
+                            fontSize: {
+                                xs: "0.8rem",
+                                sm: "0.875rem"
+                            }
+                        }}
+                    >
+                        Gestión y control de cartera
+                        de clientes de GASPRYMAR
                     </Typography>
+
                 </Box>
+
+
                 <Button
                     variant="outlined"
+
                     startIcon={<AddIcon />}
+
                     onClick={handleAbrirCrear}
+
                     sx={{
+                        width: {
+                            xs: "100%",
+                            sm: "auto"
+                        },
+
+                        flexShrink: 0,
+
                         fontWeight: 600,
-                        color: logoGreen,
-                        borderColor: logoGreen,
+
+                        color: LOGO_GREEN,
+
+                        borderColor: LOGO_GREEN,
+
                         backgroundColor: "#ffffff",
+
                         borderRadius: "10px",
+
                         px: 3,
                         py: 1,
+
                         textTransform: "none",
+
                         boxShadow: "none",
+
                         "&:hover": {
-                            backgroundColor: "rgba(30, 86, 49, 0.08)",
-                            borderColor: logoGreen,
+
+                            backgroundColor:
+                                "rgba(30, 86, 49, 0.08)",
+
+                            borderColor: LOGO_GREEN
                         }
                     }}
                 >
                     Nuevo Cliente
                 </Button>
+
             </Box>
 
+
+            {/* =========================
+                ERROR DE CARGA
+            ========================= */}
+
             {error && (
-                <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
+
+                <Alert
+                    severity="error"
+
+                    sx={{
+                        mb: 3,
+                        borderRadius: 2
+                    }}
+                >
+
                     {error}
+
+                    <Box sx={{ mt: 1 }}>
+
+                        <Button
+                            size="small"
+
+                            color="inherit"
+
+                            startIcon={<RefreshIcon />}
+
+                            onClick={cargarClientes}
+
+                            disabled={cargando}
+                        >
+                            Reintentar
+                        </Button>
+
+                    </Box>
+
                 </Alert>
+
             )}
 
-            {/* Tabla con diseño moderno */}
+
+            {/* =========================
+                TABLA DE CLIENTES
+            ========================= */}
+
             <Paper
                 elevation={0}
+
                 sx={{
+                    width: "100%",
+                    minWidth: 0,
+
                     borderRadius: 4,
+
                     overflow: "hidden",
+
                     border: "1px solid #e2e8f0",
-                    boxShadow: "0px 4px 20px rgba(0, 0, 0, 0.03)"
+
+                    boxShadow:
+                        "0px 4px 20px rgba(0,0,0,0.03)"
                 }}
             >
+
                 {cargando ? (
-                    <Box sx={{ display: "flex", justifyContent: "center", p: 6 }}>
-                        <CircularProgress sx={{ color: logoGreen }} />
+
+                    <Box
+                        sx={{
+                            display: "flex",
+
+                            justifyContent: "center",
+
+                            alignItems: "center",
+
+                            p: 6
+                        }}
+                    >
+
+                        <CircularProgress
+                            aria-label="Cargando clientes"
+
+                            sx={{
+                                color: LOGO_GREEN
+                            }}
+                        />
+
                     </Box>
-                ) : (
-                    <TableContainer>
-                        <Table sx={{ minWidth: 650 }}>
-                            <TableHead sx={{ backgroundColor: "#f8fafc" }}>
-                                <TableRow>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569", py: 2 }}>ID</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Nombre / Razón Social</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>DUI / NIT</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>NRC</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Direccion</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Teléfono</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Correo</TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, color: "#475569" }}>Acciones</TableCell>
-                                </TableRow>
-                            </TableHead>
-                            <TableBody>
-                                {clientes.map((cliente, index) => (
-                                    <TableRow
-                                        key={cliente.id}
-                                        sx={{
-                                            backgroundColor: index % 2 === 0 ? "#ffffff" : "#fcfdff",
-                                            "&:hover": { backgroundColor: "#f1f5f9" },
-                                            transition: "background-color 0.2s"
-                                        }}
-                                    >
-                                        <TableCell sx={{ color: "#64748b", fontWeight: 500 }}>#{cliente.id}</TableCell>
-                                        <TableCell sx={{ color: "#1e293b", fontWeight: 600 }}>{cliente.nombreRazonSocial}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{cliente.duiNit}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{cliente.nrc}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{cliente.direccion}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{cliente.telefono || "N/D"}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{cliente.correo || "N/D"}</TableCell>
-                                        <TableCell align="center">
-                                            <Tooltip title="Editar">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleAbrirEditar(cliente)}
-                                                    sx={{
-                                                        color: "#3b82f6",
-                                                        backgroundColor: "rgba(59, 130, 246, 0.08)",
-                                                        mr: 1,
-                                                        "&:hover": { backgroundColor: "rgba(59, 130, 246, 0.15)" }
-                                                    }}
-                                                >
-                                                    <EditIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                            <Tooltip title="Eliminar">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleEliminar(cliente.id)}
-                                                    sx={{
-                                                        color: "#ef4444",
-                                                        backgroundColor: "rgba(239, 68, 68, 0.08)",
-                                                        "&:hover": { backgroundColor: "rgba(239, 68, 68, 0.15)" }
-                                                    }}
-                                                >
-                                                    <DeleteIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                                {clientes.length === 0 && (
+
+                ) : !error ? (
+
+                    <>
+
+                        {/* Información para móviles */}
+
+                        {isMobile && (
+
+                            <Box
+                                sx={{
+                                    px: 2,
+                                    py: 1,
+
+                                    backgroundColor: "#f8fafc",
+
+                                    borderBottom:
+                                        "1px solid #e2e8f0"
+                                }}
+                            >
+
+                                <Typography
+                                    variant="caption"
+
+                                    sx={{
+                                        color: "#64748b"
+                                    }}
+                                >
+                                    Deslice horizontalmente
+                                    para ver todos los datos.
+                                </Typography>
+
+                            </Box>
+
+                        )}
+
+
+                        <TableContainer
+                            sx={{
+                                width: "100%",
+                                maxWidth: "100%",
+
+                                overflowX: "auto"
+                            }}
+                        >
+
+                            <Table
+                                aria-label="Directorio de clientes"
+
+                                size={
+                                    isMobile
+                                        ? "small"
+                                        : "medium"
+                                }
+
+                                sx={{
+                                    minWidth: 850
+                                }}
+                            >
+
+                                {/* Encabezados */}
+
+                                <TableHead
+                                    sx={{
+                                        backgroundColor: "#f8fafc"
+                                    }}
+                                >
+
                                     <TableRow>
-                                        <TableCell colSpan={8} align="center" sx={{ py: 6, color: "#94a3b8" }}>
-                                            No hay clientes registrados en este momento.
-                                        </TableCell>
+
+                                        {columnas.map((columna) => (
+
+                                            <TableCell
+                                                key={columna}
+
+                                                align={
+                                                    columna === "Acciones"
+                                                        ? "center"
+                                                        : "left"
+                                                }
+
+                                                sx={{
+                                                    fontWeight: 700,
+
+                                                    color: "#475569",
+
+                                                    py: 2,
+
+                                                    whiteSpace: "nowrap"
+                                                }}
+                                            >
+                                                {columna}
+                                            </TableCell>
+
+                                        ))}
+
                                     </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </TableContainer>
-                )}
+
+                                </TableHead>
+
+
+                                {/* Registros */}
+
+                                <TableBody>
+
+                                    {clientes.map((cliente, index) => (
+
+                                        <TableRow
+                                            key={cliente.id}
+
+                                            sx={{
+                                                backgroundColor:
+                                                    index % 2 === 0
+                                                        ? "#ffffff"
+                                                        : "#fcfdff",
+
+                                                "&:hover": {
+                                                    backgroundColor:
+                                                        "#f1f5f9"
+                                                },
+
+                                                transition:
+                                                    "background-color 0.2s"
+                                            }}
+                                        >
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#64748b",
+                                                    fontWeight: 500
+                                                }}
+                                            >
+                                                #{cliente.id}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#1e293b",
+
+                                                    fontWeight: 600,
+
+                                                    minWidth: 150
+                                                }}
+                                            >
+                                                {cliente.nombreRazonSocial}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#334155",
+
+                                                    whiteSpace: "nowrap"
+                                                }}
+                                            >
+                                                {cliente.duiNit || "N/D"}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#334155",
+
+                                                    whiteSpace: "nowrap"
+                                                }}
+                                            >
+                                                {cliente.nrc || "N/D"}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#334155",
+
+                                                    minWidth: 150
+                                                }}
+                                            >
+                                                {cliente.direccion || "N/D"}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#334155",
+
+                                                    whiteSpace: "nowrap"
+                                                }}
+                                            >
+                                                {cliente.telefono || "N/D"}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#334155"
+                                                }}
+                                            >
+                                                {cliente.correo || "N/D"}
+                                            </TableCell>
+
+
+                                            {/* Acciones */}
+
+                                            <TableCell align="center">
+
+                                                <Box
+                                                    sx={{
+                                                        display: "flex",
+
+                                                        justifyContent: "center",
+
+                                                        gap: 1
+                                                    }}
+                                                >
+
+                                                    <Tooltip title="Editar">
+
+                                                        <IconButton
+                                                            size="small"
+
+                                                            aria-label={
+                                                                `Editar ${cliente.nombreRazonSocial}`
+                                                            }
+
+                                                            onClick={() =>
+                                                                handleAbrirEditar(
+                                                                    cliente
+                                                                )
+                                                            }
+
+                                                            sx={{
+                                                                color: "#3b82f6",
+
+                                                                backgroundColor:
+                                                                    "rgba(59,130,246,0.08)",
+
+                                                                "&:hover": {
+                                                                    backgroundColor:
+                                                                        "rgba(59,130,246,0.15)"
+                                                                }
+                                                            }}
+                                                        >
+
+                                                            <EditIcon
+                                                                fontSize="small"
+                                                            />
+
+                                                        </IconButton>
+
+                                                    </Tooltip>
+
+
+                                                    <Tooltip title="Eliminar">
+
+                                                        <IconButton
+                                                            size="small"
+
+                                                            aria-label={
+                                                                `Eliminar ${cliente.nombreRazonSocial}`
+                                                            }
+
+                                                            onClick={() =>
+                                                                handleAbrirEliminar(
+                                                                    cliente
+                                                                )
+                                                            }
+
+                                                            sx={{
+                                                                color: "#ef4444",
+
+                                                                backgroundColor:
+                                                                    "rgba(239,68,68,0.08)",
+
+                                                                "&:hover": {
+                                                                    backgroundColor:
+                                                                        "rgba(239,68,68,0.15)"
+                                                                }
+                                                            }}
+                                                        >
+
+                                                            <DeleteIcon
+                                                                fontSize="small"
+                                                            />
+
+                                                        </IconButton>
+
+                                                    </Tooltip>
+
+                                                </Box>
+
+                                            </TableCell>
+
+                                        </TableRow>
+
+                                    ))}
+
+
+                                    {/* Tabla vacía */}
+
+                                    {clientes.length === 0 && (
+
+                                        <TableRow>
+
+                                            <TableCell
+                                                colSpan={columnas.length}
+
+                                                align="center"
+
+                                                sx={{
+                                                    py: 6,
+
+                                                    color: "#94a3b8"
+                                                }}
+                                            >
+                                                No hay clientes registrados
+                                                en este momento.
+                                            </TableCell>
+
+                                        </TableRow>
+
+                                    )}
+
+                                </TableBody>
+
+                            </Table>
+
+                        </TableContainer>
+
+
+                        {/* Total de registros */}
+
+                        <Box
+                            sx={{
+                                px: 2,
+                                py: 1.5,
+
+                                borderTop:
+                                    "1px solid #e2e8f0",
+
+                                backgroundColor: "#f8fafc"
+                            }}
+                        >
+
+                            <Typography
+                                variant="caption"
+
+                                sx={{
+                                    color: "#64748b",
+
+                                    fontWeight: 600
+                                }}
+                            >
+                                Total de clientes: {clientes.length}
+                            </Typography>
+
+                        </Box>
+
+                    </>
+
+                ) : null}
+
             </Paper>
 
-            {/* Modal Estilizado */}
+
+            {/* =========================
+                FORMULARIO DE CLIENTES
+            ========================= */}
+
             <Dialog
                 open={openModal}
-                onClose={handleCerrarModal}
+
+                onClose={() => {
+
+                    if (!guardando) {
+                        handleCerrarModal();
+                    }
+
+                }}
+
                 fullWidth
+
+                fullScreen={isMobile}
+
                 maxWidth="sm"
-                PaperProps={{
-                    sx: { borderRadius: 4, p: 1 }
+
+                scroll="paper"
+
+                disableEscapeKeyDown={guardando}
+
+                aria-labelledby="cliente-dialog-title"
+
+                slotProps={{
+                    paper: {
+                        sx: {
+                            borderRadius: {
+                                xs: 0,
+                                sm: 4
+                            },
+
+                            p: {
+                                xs: 0,
+                                sm: 1
+                            }
+                        }
+                    }
                 }}
             >
-                <form onSubmit={handleSubmit}>
-                    <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1.5, pb: 1, pt: 2, px: 3 }}>
-                        <PersonAddAlt1Icon sx={{ color: logoGreen }} />
-                        <Typography variant="h6" sx={{ fontWeight: 700, color: "#1e293b" }}>
-                            {isEditing ? "Editar Información del Cliente" : "Registrar Nuevo Cliente"}
-                        </Typography>
-                    </DialogTitle>
-                    <DialogContent sx={{ px: 3, py: 2 }}>
-                        <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5, pt: 1 }}>
-                            <TextField
-                                label="Nombre / Razón Social"
-                                fullWidth
-                                required
-                                value={clienteActual.nombreRazonSocial}
-                                onChange={(e) => setClienteActual({ ...clienteActual, nombreRazonSocial: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="DUI / NIT"
-                                fullWidth
-                                required
-                                value={clienteActual.duiNit}
-                                onChange={(e) => setClienteActual({ ...clienteActual, duiNit: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="NRC"
-                                fullWidth
-                                required
-                                value={clienteActual.nrc}
-                                onChange={(e) => setClienteActual({ ...clienteActual, nrc: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Direccion"
-                                fullWidth
-                                required
-                                value={clienteActual.direccion}
-                                onChange={(e) => setClienteActual({ ...clienteActual, direccion: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Teléfono"
-                                fullWidth
-                                value={clienteActual.telefono}
-                                onChange={(e) => setClienteActual({ ...clienteActual, telefono: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Correo Electrónico"
-                                type="email"
-                                fullWidth
-                                value={clienteActual.correo}
-                                onChange={(e) => setClienteActual({ ...clienteActual, correo: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                        </Box>
-                    </DialogContent>
-                    <DialogActions sx={{ px: 3, pb: 3, pt: 1 }}>
-                        <Button
-                            onClick={handleCerrarModal}
-                            sx={{ color: "#64748b", textTransform: "none", fontWeight: 600 }}
-                        >
-                            Cancelar
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="outlined"
+
+                <Box
+                    component="form"
+
+                    onSubmit={handleSubmit}
+
+                    sx={{
+                        display: "flex",
+
+                        flexDirection: "column",
+
+                        flex: 1,
+
+                        minHeight: 0
+                    }}
+                >
+
+                    {/* Título */}
+
+                    <DialogTitle
+                        id="cliente-dialog-title"
+
+                        sx={{
+                            display: "flex",
+
+                            alignItems: "center",
+
+                            gap: 1.5,
+
+                            px: { xs: 2, sm: 3 },
+
+                            pt: 2.5,
+                            pb: 2,
+
+                            borderBottom:
+                                "1px solid #e2e8f0"
+                        }}
+                    >
+
+                        <PersonAddAlt1Icon
                             sx={{
-                                fontWeight: 600,
-                                color: logoGreen,
-                                borderColor: logoGreen,
-                                backgroundColor: "#ffffff",
-                                borderRadius: "10px",
-                                px: 3,
-                                textTransform: "none",
-                                "&:hover": {
-                                    backgroundColor: "rgba(30, 86, 49, 0.08)",
-                                    borderColor: logoGreen,
+                                color: LOGO_GREEN,
+
+                                flexShrink: 0
+                            }}
+                        />
+
+                        <Typography
+                            component="span"
+
+                            variant="h6"
+
+                            sx={{
+                                fontWeight: 700,
+
+                                color: "#1e293b",
+
+                                fontSize: {
+                                    xs: "1.1rem",
+                                    sm: "1.25rem"
                                 }
                             }}
                         >
-                            {isEditing ? "Actualizar" : "Guardar"}
+
+                            {isEditing
+                                ? "Editar Información del Cliente"
+                                : "Registrar Nuevo Cliente"
+                            }
+
+                        </Typography>
+
+                    </DialogTitle>
+
+
+                    {/* Campos */}
+
+                    <DialogContent
+                        sx={{
+                            px: { xs: 2, sm: 3 },
+
+                            py: 2,
+
+                            flex: 1,
+
+                            overflowY: "auto"
+                        }}
+                    >
+
+                        <Box
+                            sx={{
+                                display: "flex",
+
+                                flexDirection: "column",
+
+                                gap: 2.5,
+
+                                pt: 1
+                            }}
+                        >
+
+                            {campos.map((campo) => (
+
+                                <TextField
+                                    key={campo.name}
+
+                                    name={campo.name}
+
+                                    label={campo.label}
+
+                                    type={campo.type || "text"}
+
+                                    required={campo.required || false}
+
+                                    fullWidth
+
+                                    disabled={guardando}
+
+                                    value={
+                                        clienteActual[campo.name] ?? ""
+                                    }
+
+                                    onChange={handleChange}
+
+                                    sx={{
+                                        "& .MuiOutlinedInput-root": {
+                                            borderRadius: "10px"
+                                        }
+                                    }}
+                                />
+
+                            ))}
+
+                        </Box>
+
+                    </DialogContent>
+
+
+                    {/* Botones */}
+
+                    <DialogActions
+                        sx={{
+                            px: { xs: 2, sm: 3 },
+
+                            py: 2,
+
+                            gap: 1,
+
+                            borderTop:
+                                "1px solid #e2e8f0"
+                        }}
+                    >
+
+                        <Button
+                            onClick={handleCerrarModal}
+
+                            disabled={guardando}
+
+                            sx={{
+                                flex: {
+                                    xs: 1,
+                                    sm: "initial"
+                                },
+
+                                color: "#64748b",
+
+                                textTransform: "none",
+
+                                fontWeight: 600
+                            }}
+                        >
+                            Cancelar
                         </Button>
+
+
+                        <Button
+                            type="submit"
+
+                            variant="outlined"
+
+                            disabled={guardando}
+
+                            sx={{
+                                flex: {
+                                    xs: 1,
+                                    sm: "initial"
+                                },
+
+                                minWidth: 110,
+
+                                fontWeight: 600,
+
+                                color: LOGO_GREEN,
+
+                                borderColor: LOGO_GREEN,
+
+                                backgroundColor: "#ffffff",
+
+                                borderRadius: "10px",
+
+                                px: 3,
+
+                                textTransform: "none",
+
+                                "&:hover": {
+
+                                    backgroundColor:
+                                        "rgba(30,86,49,0.08)",
+
+                                    borderColor: LOGO_GREEN
+                                }
+                            }}
+                        >
+
+                            {guardando ? (
+
+                                <CircularProgress
+                                    size={22}
+
+                                    aria-label="Guardando cliente"
+
+                                    sx={{
+                                        color: LOGO_GREEN
+                                    }}
+                                />
+
+                            ) : (
+
+                                isEditing
+                                    ? "Actualizar"
+                                    : "Guardar"
+
+                            )}
+
+                        </Button>
+
                     </DialogActions>
-                </form>
+
+                </Box>
+
             </Dialog>
+
+
+            {/* =========================
+                CONFIRMAR ELIMINACIÓN
+            ========================= */}
+
+            <Dialog
+                open={Boolean(clienteEliminar)}
+
+                onClose={handleCerrarEliminar}
+
+                fullWidth
+
+                maxWidth="xs"
+
+                disableEscapeKeyDown={eliminando}
+
+                aria-labelledby="eliminar-cliente-title"
+
+                aria-describedby="eliminar-cliente-description"
+
+                slotProps={{
+                    paper: {
+                        sx: {
+                            borderRadius: 4
+                        }
+                    }
+                }}
+            >
+
+                <DialogTitle
+                    id="eliminar-cliente-title"
+
+                    sx={{
+                        display: "flex",
+
+                        alignItems: "center",
+
+                        gap: 1.5,
+
+                        fontWeight: 700,
+
+                        color: "#1e293b"
+                    }}
+                >
+
+                    <DeleteIcon
+                        sx={{
+                            color: "#ef4444"
+                        }}
+                    />
+
+                    Eliminar Cliente
+
+                </DialogTitle>
+
+
+                <DialogContent>
+
+                    <DialogContentText
+                        id="eliminar-cliente-description"
+
+                        sx={{
+                            color: "#64748b"
+                        }}
+                    >
+
+                        ¿Deseas eliminar al cliente{" "}
+
+                        <strong>
+                            {clienteEliminar?.nombreRazonSocial}
+                        </strong>
+
+                        ?
+
+                    </DialogContentText>
+
+                    <Alert
+                        severity="warning"
+
+                        sx={{
+                            mt: 2,
+
+                            borderRadius: 2
+                        }}
+                    >
+                        El cliente dejará de aparecer
+                        en el directorio activo.
+                    </Alert>
+
+                </DialogContent>
+
+
+                <DialogActions
+                    sx={{
+                        px: 3,
+                        pb: 3
+                    }}
+                >
+
+                    <Button
+                        onClick={handleCerrarEliminar}
+
+                        disabled={eliminando}
+
+                        sx={{
+                            color: "#64748b",
+
+                            textTransform: "none"
+                        }}
+                    >
+                        Cancelar
+                    </Button>
+
+
+                    <Button
+                        variant="contained"
+
+                        color="error"
+
+                        onClick={handleEliminar}
+
+                        disabled={eliminando}
+
+                        sx={{
+                            minWidth: 100,
+
+                            borderRadius: "10px",
+
+                            textTransform: "none",
+
+                            fontWeight: 600,
+
+                            boxShadow: "none"
+                        }}
+                    >
+
+                        {eliminando ? (
+
+                            <CircularProgress
+                                size={22}
+
+                                color="inherit"
+
+                                aria-label="Eliminando cliente"
+                            />
+
+                        ) : (
+
+                            "Eliminar"
+
+                        )}
+
+                    </Button>
+
+                </DialogActions>
+
+            </Dialog>
+
         </Box>
     );
 }

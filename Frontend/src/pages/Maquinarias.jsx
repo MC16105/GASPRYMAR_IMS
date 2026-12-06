@@ -1,19 +1,36 @@
 import { useEffect, useState } from "react";
 import {
-    Box, Typography, Paper, Button, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, CircularProgress, Alert, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Tooltip
+    Box, Typography, Paper, Button, Table,
+    TableBody, TableCell, TableContainer, TableHead,
+    TableRow, IconButton, CircularProgress, Alert,
+    Dialog, DialogTitle, DialogContent, DialogContentText,
+    DialogActions, TextField, Tooltip, Chip, useMediaQuery
 } from "@mui/material";
+
+import { useTheme } from "@mui/material/styles";
 
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
-import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
-import { listarMaquinaria, crearMaquinaria, actualizarMaquinaria, eliminarMaquinaria } from "../services/maquinariaService";
+import PrecisionManufacturingIcon from "@mui/icons-material/PrecisionManufacturing";
+import RefreshIcon from "@mui/icons-material/Refresh";
 
-const logoGreen = "#1E5631";
+import {
+    listarMaquinaria,
+    crearMaquinaria,
+    actualizarMaquinaria,
+    eliminarMaquinaria
+} from "../services/maquinariaService";
+
+import { useNotification } from "../contexts/NotificationContext";
+import { LOGO_GREEN } from "../layouts/layoutConfig";
+
+// ESTADO INICIAL
+
 const initialState = {
     nombre: "",
     codigo: "",
-    tipo:"",
+    tipo: "",
     marca: "",
     modelo: "",
     anio: "",
@@ -21,7 +38,144 @@ const initialState = {
     observaciones: ""
 };
 
+// CONFIGURACIÓN DE CAMPOS
+
+const campos = [
+    { name: "nombre", label: "Nombre", required: true },
+    { name: "codigo", label: "Código", required: true },
+    { name: "tipo", label: "Tipo", required: false },
+    { name: "marca", label: "Marca", required: true },
+    { name: "modelo", label: "Modelo", required: true },
+    { name: "anio", label: "Año", required: false },
+    { name: "estado", label: "Estado", required: false, fullRow: true },
+    {
+        name: "observaciones",
+        label: "Observaciones",
+        required: false,
+        fullRow: true,
+        multiline: true
+    }
+];
+
+const columnas = [
+    "ID", "Nombre", "Código", "Tipo", "Marca",
+    "Modelo", "Año", "Estado", "Observaciones", "Acciones"
+];
+
+// ESTILOS REUTILIZABLES
+
+const buttonStyle = {
+    fontWeight: 600,
+    color: LOGO_GREEN,
+    borderColor: LOGO_GREEN,
+    borderRadius: "10px",
+    px: 3,
+    py: 1,
+    textTransform: "none",
+    boxShadow: "none",
+    "&:hover": {
+        backgroundColor: "rgba(30,86,49,0.08)",
+        borderColor: LOGO_GREEN
+    }
+};
+
+const paperStyle = {
+    borderRadius: 4,
+    border: "1px solid #e2e8f0",
+    boxShadow: "0px 4px 20px rgba(0,0,0,0.03)"
+};
+
+const inputStyle = {
+    "& .MuiOutlinedInput-root": {
+        borderRadius: "10px"
+    }
+};
+
+const tableStyle = {
+    minWidth: 1100,
+    "& .MuiTableCell-head": {
+        fontWeight: 700,
+        color: "#475569",
+        backgroundColor: "#f8fafc",
+        whiteSpace: "nowrap",
+        py: 2
+    },
+    "& .MuiTableCell-body": {
+        color: "#334155"
+    }
+};
+
+// FUNCIONES AUXILIARES
+
+const obtenerEstadoMaquinaria = (estado) => {
+    const texto = String(estado ?? "").trim();
+
+    if (!texto) {
+        return { label: "Sin especificar", color: "default" };
+    }
+
+    const normalizado = texto
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/_/g, " ")
+        .toLowerCase();
+
+    const operativos = [
+        "operativo", "operativa", "disponible",
+        "activo", "activa", "bueno", "buen estado",
+        "en funcionamiento"
+    ];
+
+    const mantenimiento = [
+        "mantenimiento", "en mantenimiento",
+        "reparacion", "en reparacion", "regular"
+    ];
+
+    const inoperativos = [
+        "fuera de servicio", "inoperativo", "inoperativa",
+        "inactivo", "inactiva", "averiado", "averiada",
+        "malo", "mal estado", "no disponible"
+    ];
+
+    if (operativos.includes(normalizado)) {
+        return { label: texto, color: "success" };
+    }
+
+    if (mantenimiento.includes(normalizado)) {
+        return { label: texto, color: "warning" };
+    }
+
+    if (inoperativos.includes(normalizado)) {
+        return { label: texto, color: "error" };
+    }
+
+    return { label: texto, color: "default" };
+};
+
+const obtenerMensajeError = (err, mensajeDefault) => {
+    const data = err.response?.data;
+
+    if (typeof data?.message === "string" && data.message.trim()) {
+        return data.message;
+    }
+
+    if (typeof data?.mensaje === "string" && data.mensaje.trim()) {
+        return data.mensaje;
+    }
+
+    return mensajeDefault;
+};
+
+const mostrarValor = (valor) =>
+    valor == null || String(valor).trim() === "" ? "N/D" : valor;
+
+// COMPONENTE PRINCIPAL
+
 export default function Maquinarias() {
+    const notify = useNotification();
+    const theme = useTheme();
+    const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+
     const [maquinarias, setMaquinarias] = useState([]);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
@@ -29,6 +183,14 @@ export default function Maquinarias() {
     const [openModal, setOpenModal] = useState(false);
     const [maquinariaActual, setMaquinariaActual] = useState(initialState);
     const [isEditing, setIsEditing] = useState(false);
+    const [guardando, setGuardando] = useState(false);
+
+    const [maquinariaEliminar, setMaquinariaEliminar] = useState(null);
+    const [eliminando, setEliminando] = useState(false);
+
+    const operando = guardando || eliminando;
+
+    // CARGAR MAQUINARIAS
 
     useEffect(() => {
         cargarMaquinarias();
@@ -38,319 +200,578 @@ export default function Maquinarias() {
         try {
             setCargando(true);
             setError("");
+
             const respuesta = await listarMaquinaria();
             setMaquinarias(respuesta.data);
+
+            return true;
         } catch (err) {
-            console.error(err);
-            setError("No se pudieron cargar la Maquinaria.");
+            console.error("Error cargando maquinaria:", err);
+            setError("No se pudieron cargar las maquinarias.");
+            return false;
         } finally {
             setCargando(false);
         }
     };
 
+    // FORMULARIO
+
     const handleAbrirCrear = () => {
-        setMaquinariaActual(initialState);
+        setMaquinariaActual({ ...initialState });
         setIsEditing(false);
         setOpenModal(true);
     };
 
     const handleAbrirEditar = (maquinaria) => {
-        setMaquinariaActual(maquinaria);
+        setMaquinariaActual({ ...initialState, ...maquinaria });
         setIsEditing(true);
         setOpenModal(true);
     };
 
     const handleCerrarModal = () => {
+        if (guardando) return;
+
         setOpenModal(false);
         setMaquinariaActual(initialState);
+        setIsEditing(false);
     };
+
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+
+        setMaquinariaActual((prev) => ({
+            ...prev,
+            [name]: value
+        }));
+    };
+
+    // GUARDAR / ACTUALIZAR
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        try {
-            if (isEditing) {
-                await actualizarMaquinaria(maquinariaActual.id, maquinariaActual);
-            } else {
-                await crearMaquinaria(maquinariaActual);
+
+        if (operando) return;
+
+        const payload = { ...maquinariaActual };
+
+        for (const campo of campos) {
+            if (campo.required) {
+                const valor = String(payload[campo.name] ?? "").trim();
+
+                if (!valor) {
+                    notify(`El campo ${campo.label} es obligatorio.`, "warning");
+                    return;
+                }
+
+                payload[campo.name] = valor;
             }
-            await cargarMaquinarias();
-            handleCerrarModal();
+        }
+
+        try {
+            setGuardando(true);
+
+            if (isEditing) {
+                await actualizarMaquinaria(maquinariaActual.id, payload);
+            } else {
+                await crearMaquinaria(payload);
+            }
+
+            const mensaje = isEditing
+                ? "Maquinaria actualizada correctamente."
+                : "Maquinaria registrada correctamente.";
+
+            setOpenModal(false);
+            setMaquinariaActual(initialState);
+            setIsEditing(false);
+
+            const actualizado = await cargarMaquinarias();
+
+            notify(
+                actualizado
+                    ? mensaje
+                    : "Maquinaria guardada, pero no se pudo actualizar el listado.",
+                actualizado ? "success" : "warning"
+            );
         } catch (err) {
-            console.error(err);
-            setError("No se pudo guardar la maquinaria.");
+            console.error("Error guardando maquinaria:", err);
+
+            notify(
+                obtenerMensajeError(err, "No se pudo guardar la maquinaria."),
+                "error"
+            );
+        } finally {
+            setGuardando(false);
         }
     };
 
-    const handleEliminar = async (id) => {
-        if (!window.confirm("¿Deseas eliminar este Maquinaria?")) {
-            return;
-        }
+    // ELIMINAR
+
+    const handleCerrarEliminar = () => {
+        if (!eliminando) setMaquinariaEliminar(null);
+    };
+
+    const handleEliminar = async () => {
+        if (!maquinariaEliminar || operando) return;
+
         try {
-            await eliminarMaquinaria(id);
-            await cargarMaquinarias();
+            setEliminando(true);
+
+            await eliminarMaquinaria(maquinariaEliminar.id);
+            setMaquinariaEliminar(null);
+
+            const actualizado = await cargarMaquinarias();
+
+            notify(
+                actualizado
+                    ? "Maquinaria eliminada correctamente."
+                    : "Maquinaria eliminada, pero no se pudo actualizar el listado.",
+                actualizado ? "success" : "warning"
+            );
         } catch (err) {
-            console.error(err);
-            setError("No se pudo eliminar la maquinaria.");
+            console.error("Error eliminando maquinaria:", err);
+
+            notify(
+                obtenerMensajeError(err, "No se pudo eliminar la maquinaria."),
+                "error"
+            );
+        } finally {
+            setEliminando(false);
         }
     };
 
     return (
-        <Box sx={{ p: 1 }}>
-            {/* Cabecera estilizada */}
-            <Box
-                sx={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    mb: 4,
-                    backgroundColor: "#ffffff",
-                    p: 3,
-                    borderRadius: 4,
-                    boxShadow: "0px 2px 4px rgba(0,0,0,0.02)",
-                    border: "1px solid #f1f5f9"
-                }}
-            >
-                <Box>
-                    <Typography variant="h5" sx={{ fontWeight: 800, color: "#1e293b", letterSpacing: "-0.5px" }}>
+        <Box sx={{ p: { xs: 0, sm: 1 }, minWidth: 0 }}>
+
+            {/* CABECERA RESPONSIVE */}
+
+            <Paper elevation={0} sx={{
+                ...paperStyle,
+                display: "flex",
+                flexDirection: { xs: "column", sm: "row" },
+                justifyContent: "space-between",
+                alignItems: { xs: "stretch", sm: "center" },
+                gap: 2,
+                mb: 3,
+                p: { xs: 2, md: 3 }
+            }}>
+                <Box sx={{ minWidth: 0 }}>
+                    <Typography component="h1" variant="h5" sx={{
+                        fontWeight: 800,
+                        color: "#1e293b",
+                        letterSpacing: "-0.5px",
+                        fontSize: { xs: "1.25rem", sm: "1.5rem" }
+                    }}>
                         Directorio de Maquinaria
                     </Typography>
+
                     <Typography variant="body2" sx={{ color: "#64748b", mt: 0.5 }}>
-                        Gestión y control de cartera de Maquinaria de GASPRYMAR
+                        Gestión y control de maquinaria de GASPRYMAR
                     </Typography>
                 </Box>
-                <Button
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={handleAbrirCrear}
-                    sx={{
-                        fontWeight: 600,
-                        color: logoGreen,
-                        borderColor: logoGreen,
-                        backgroundColor: "#ffffff",
-                        borderRadius: "10px",
-                        px: 3,
-                        py: 1,
-                        textTransform: "none",
-                        boxShadow: "none",
-                        "&:hover": {
-                            backgroundColor: "rgba(30, 86, 49, 0.08)",
-                            borderColor: logoGreen,
-                        }
-                    }}
+
+                <Button variant="outlined"
+                        startIcon={<AddIcon />}
+                        onClick={handleAbrirCrear}
+                        disabled={cargando || operando || Boolean(error)}
+                        sx={{
+                            ...buttonStyle,
+                            width: { xs: "100%", sm: "auto" },
+                            flexShrink: 0
+                        }}
                 >
-                    Nueva Maquina
+                    Nueva Máquina
                 </Button>
-            </Box>
+            </Paper>
+
+            {/* ERROR DE CARGA */}
 
             {error && (
-                <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
+                <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}
+                       action={
+                           <Button color="inherit" size="small"
+                                   startIcon={<RefreshIcon />}
+                                   onClick={cargarMaquinarias}
+                                   disabled={cargando || operando}
+                           >
+                               Reintentar
+                           </Button>
+                       }
+                >
                     {error}
                 </Alert>
             )}
 
-            {/* Tabla con diseño moderno */}
-            <Paper
-                elevation={0}
-                sx={{
-                    borderRadius: 4,
-                    overflow: "hidden",
-                    border: "1px solid #e2e8f0",
-                    boxShadow: "0px 4px 20px rgba(0, 0, 0, 0.03)"
-                }}
-            >
+            {/* TABLA PRINCIPAL */}
+
+            <Paper elevation={0} sx={{
+                ...paperStyle,
+                width: "100%",
+                minWidth: 0,
+                overflow: "hidden"
+            }}>
                 {cargando ? (
                     <Box sx={{ display: "flex", justifyContent: "center", p: 6 }}>
-                        <CircularProgress sx={{ color: logoGreen }} />
+                        <CircularProgress
+                            sx={{ color: LOGO_GREEN }}
+                            aria-label="Cargando maquinaria"
+                        />
                     </Box>
-                ) : (
-                    <TableContainer>
-                        <Table sx={{ minWidth: 650 }}>
-                            <TableHead sx={{ backgroundColor: "#f8fafc" }}>
-                                <TableRow>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569", py: 2 }}>ID</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Nombre</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Codigo</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Tipo</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Marca</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Modelo</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Año</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Estado</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Observaciones</TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, color: "#475569" }}>Acciones</TableCell>
-                                </TableRow>
-                            </TableHead>
-                            <TableBody>
-                                {maquinarias.map((maquinaria, index) => (
-                                    <TableRow
-                                        key={maquinaria.id}
-                                        sx={{
-                                            backgroundColor: index % 2 === 0 ? "#ffffff" : "#fcfdff",
-                                            "&:hover": { backgroundColor: "#f1f5f9" },
-                                            transition: "background-color 0.2s"
-                                        }}
-                                    >
-                                        <TableCell sx={{ color: "#64748b", fontWeight: 500 }}>#{maquinaria.id}</TableCell>
-                                        <TableCell sx={{ color: "#1e293b", fontWeight: 600 }}>{maquinaria.nombre}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{maquinaria.codigo}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{maquinaria.tipo}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{maquinaria.marca}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{maquinaria.modelo}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{maquinaria.anio}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{maquinaria.estado || "N/D"}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{maquinaria.observaciones || "N/D"}</TableCell>
-                                        <TableCell align="center">
-                                            <Tooltip title="Editar">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleAbrirEditar(maquinaria)}
-                                                    sx={{
-                                                        color: "#3b82f6",
-                                                        backgroundColor: "rgba(59, 130, 246, 0.08)",
-                                                        mr: 1,
-                                                        "&:hover": { backgroundColor: "rgba(59, 130, 246, 0.15)" }
-                                                    }}
-                                                >
-                                                    <EditIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                            <Tooltip title="Eliminar">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleEliminar(maquinaria.id)}
-                                                    sx={{
-                                                        color: "#ef4444",
-                                                        backgroundColor: "rgba(239, 68, 68, 0.08)",
-                                                        "&:hover": { backgroundColor: "rgba(239, 68, 68, 0.15)" }
-                                                    }}
-                                                >
-                                                    <DeleteIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                                {maquinarias.length === 0 && (
+                ) : !error ? (
+                    <>
+                        {isMobile && (
+                            <Box sx={{ px: 2, py: 1, backgroundColor: "#f8fafc" }}>
+                                <Typography variant="caption" color="text.secondary">
+                                    Deslice horizontalmente para ver todos los datos.
+                                </Typography>
+                            </Box>
+                        )}
+
+                        <TableContainer sx={{ width: "100%", overflowX: "auto" }}>
+                            <Table sx={tableStyle}
+                                   size={isMobile ? "small" : "medium"}
+                                   aria-label="Directorio de maquinaria"
+                            >
+                                <TableHead>
                                     <TableRow>
-                                        <TableCell colSpan={10} align="center" sx={{ py: 6, color: "#94a3b8" }}>
-                                            No hay maquinarias registradas en este momento.
-                                        </TableCell>
+                                        {columnas.map((columna) => (
+                                            <TableCell key={columna}
+                                                       align={columna === "Acciones" ? "center" : "left"}
+                                            >
+                                                {columna}
+                                            </TableCell>
+                                        ))}
                                     </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </TableContainer>
-                )}
+                                </TableHead>
+
+                                <TableBody>
+                                    {maquinarias.map((maquinaria, index) => {
+                                        const estado = obtenerEstadoMaquinaria(maquinaria.estado);
+
+                                        return (
+                                            <TableRow key={maquinaria.id} sx={{
+                                                backgroundColor: index % 2 === 0
+                                                    ? "#ffffff" : "#fcfdff",
+                                                "&:hover": { backgroundColor: "#f1f5f9" }
+                                            }}>
+                                                <TableCell>#{maquinaria.id}</TableCell>
+
+                                                <TableCell sx={{ fontWeight: 600 }}>
+                                                    {maquinaria.nombre}
+                                                </TableCell>
+
+                                                <TableCell>
+                                                    <Box component="span" sx={{
+                                                        fontFamily: "monospace",
+                                                        fontWeight: 600,
+                                                        backgroundColor: "#f1f5f9",
+                                                        border: "1px solid #e2e8f0",
+                                                        borderRadius: 1.5,
+                                                        px: 1,
+                                                        py: 0.5,
+                                                        whiteSpace: "nowrap"
+                                                    }}>
+                                                        {maquinaria.codigo}
+                                                    </Box>
+                                                </TableCell>
+
+                                                <TableCell>{mostrarValor(maquinaria.tipo)}</TableCell>
+                                                <TableCell>{mostrarValor(maquinaria.marca)}</TableCell>
+                                                <TableCell>{mostrarValor(maquinaria.modelo)}</TableCell>
+                                                <TableCell>{mostrarValor(maquinaria.anio)}</TableCell>
+
+                                                <TableCell>
+                                                    <Chip size="small"
+                                                          label={estado.label}
+                                                          color={estado.color}
+                                                          variant="outlined"
+                                                          sx={{ fontWeight: 600 }}
+                                                    />
+                                                </TableCell>
+
+                                                <TableCell sx={{ maxWidth: 220 }}>
+                                                    <Tooltip title={maquinaria.observaciones || ""}>
+                                                        <Typography variant="body2" noWrap>
+                                                            {mostrarValor(maquinaria.observaciones)}
+                                                        </Typography>
+                                                    </Tooltip>
+                                                </TableCell>
+
+                                                <TableCell align="center">
+                                                    <Box sx={{
+                                                        display: "flex",
+                                                        justifyContent: "center",
+                                                        gap: 1
+                                                    }}>
+                                                        <Tooltip title="Editar">
+                                                            <span>
+                                                                <IconButton size="small"
+                                                                            disabled={operando}
+                                                                            aria-label={`Editar ${maquinaria.nombre}`}
+                                                                            onClick={() => handleAbrirEditar(maquinaria)}
+                                                                            sx={{
+                                                                                color: "#3b82f6",
+                                                                                backgroundColor: "rgba(59,130,246,0.08)"
+                                                                            }}
+                                                                >
+                                                                    <EditIcon fontSize="small" />
+                                                                </IconButton>
+                                                            </span>
+                                                        </Tooltip>
+
+                                                        <Tooltip title="Eliminar">
+                                                            <span>
+                                                                <IconButton size="small"
+                                                                            disabled={operando}
+                                                                            aria-label={`Eliminar ${maquinaria.nombre}`}
+                                                                            onClick={() => setMaquinariaEliminar(maquinaria)}
+                                                                            sx={{
+                                                                                color: "#ef4444",
+                                                                                backgroundColor: "rgba(239,68,68,0.08)"
+                                                                            }}
+                                                                >
+                                                                    <DeleteIcon fontSize="small" />
+                                                                </IconButton>
+                                                            </span>
+                                                        </Tooltip>
+                                                    </Box>
+                                                </TableCell>
+                                            </TableRow>
+                                        );
+                                    })}
+
+                                    {maquinarias.length === 0 && (
+                                        <TableRow>
+                                            <TableCell colSpan={10} align="center"
+                                                       sx={{ py: 6, color: "#94a3b8" }}
+                                            >
+                                                No hay maquinarias registradas.
+                                            </TableCell>
+                                        </TableRow>
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </TableContainer>
+
+                        <Box sx={{
+                            px: 2,
+                            py: 1.5,
+                            backgroundColor: "#f8fafc",
+                            borderTop: "1px solid #e2e8f0"
+                        }}>
+                            <Typography variant="caption"
+                                        sx={{ color: "#64748b", fontWeight: 600 }}
+                            >
+                                Total de registros: {maquinarias.length}
+                            </Typography>
+                        </Box>
+                    </>
+                ) : null}
             </Paper>
 
-            {/* Modal Estilizado */}
+            {/* MODAL CREAR / EDITAR */}
+
             <Dialog
                 open={openModal}
                 onClose={handleCerrarModal}
                 fullWidth
-                maxWidth="sm"
-                PaperProps={{
-                    sx: { borderRadius: 4, p: 1 }
+                fullScreen={isMobile}
+                maxWidth="md"
+                scroll="paper"
+                disableEscapeKeyDown={guardando}
+                aria-labelledby="maquinaria-dialog-title"
+                slotProps={{
+                    paper: {
+                        sx: { borderRadius: { xs: 0, sm: 4 } }
+                    }
                 }}
             >
-                <form onSubmit={handleSubmit}>
-                    <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1.5, pb: 1, pt: 2, px: 3 }}>
-                        <PersonAddAlt1Icon sx={{ color: logoGreen }} />
-                        <Typography variant="h6" sx={{ fontWeight: 700, color: "#1e293b" }}>
-                            {isEditing ? "Editar Información de la Maquinaria" : "Registrar Nueva Maquinaria"}
-                        </Typography>
+                <Box component="form" onSubmit={handleSubmit} sx={{
+                    display: "flex",
+                    flexDirection: "column",
+                    flex: 1,
+                    minHeight: 0
+                }}>
+                    <DialogTitle id="maquinaria-dialog-title" sx={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 1.5,
+                        fontWeight: 700,
+                        color: "#1e293b",
+                        px: { xs: 2, sm: 3 },
+                        py: 2.5
+                    }}>
+                        <PrecisionManufacturingIcon sx={{ color: LOGO_GREEN }} />
+
+                        {isEditing
+                            ? "Editar Maquinaria"
+                            : "Registrar Nueva Maquinaria"}
                     </DialogTitle>
-                    <DialogContent sx={{ px: 3, py: 2 }}>
-                        <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5, pt: 1 }}>
-                            <TextField
-                                label="Nombre"
-                                fullWidth
-                                required
-                                value={maquinariaActual.nombre}
-                                onChange={(e) => setMaquinariaActual({ ...maquinariaActual, nombre: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Codigo"
-                                fullWidth
-                                required
-                                value={maquinariaActual.codigo}
-                                onChange={(e) => setMaquinariaActual({ ...maquinariaActual, codigo: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Tipo"
-                                fullWidth
-                                value={maquinariaActual.tipo}
-                                onChange={(e) => setMaquinariaActual({ ...maquinariaActual, tipo: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Marca"
-                                fullWidth
-                                required
-                                value={maquinariaActual.marca}
-                                onChange={(e) => setMaquinariaActual({ ...maquinariaActual, marca: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Modelo"
-                                fullWidth
-                                required
-                                value={maquinariaActual.modelo}
-                                onChange={(e) => setMaquinariaActual({ ...maquinariaActual, modelo: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Año"
-                                fullWidth
-                                value={maquinariaActual.anio}
-                                onChange={(e) => setMaquinariaActual({ ...maquinariaActual, anio: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Estado"
-                                fullWidth
-                                value={maquinariaActual.estado}
-                                onChange={(e) => setMaquinariaActual({ ...maquinariaActual, estado: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Observaciones"
-                                fullWidth
-                                value={maquinariaActual.observaciones}
-                                onChange={(e) => setMaquinariaActual({ ...maquinariaActual, observaciones: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
+
+                    <DialogContent dividers sx={{
+                        px: { xs: 2, sm: 3 },
+                        py: 2,
+                        flex: 1,
+                        overflowY: "auto"
+                    }}>
+                        <Box sx={{
+                            display: "grid",
+                            gridTemplateColumns: {
+                                xs: "minmax(0,1fr)",
+                                sm: "repeat(2,minmax(0,1fr))"
+                            },
+                            gap: 2.5,
+                            pt: 1
+                        }}>
+                            {campos.map((campo) => (
+                                <TextField
+                                    key={campo.name}
+                                    name={campo.name}
+                                    label={campo.label}
+                                    required={campo.required}
+                                    fullWidth
+                                    disabled={guardando}
+                                    value={maquinariaActual[campo.name] ?? ""}
+                                    onChange={handleChange}
+                                    multiline={Boolean(campo.multiline)}
+                                    minRows={campo.multiline ? 3 : undefined}
+                                    maxRows={campo.multiline ? 6 : undefined}
+                                    slotProps={campo.name === "anio"
+                                        ? { htmlInput: { inputMode: "numeric" } }
+                                        : undefined
+                                    }
+                                    sx={{
+                                        ...inputStyle,
+                                        gridColumn: campo.fullRow ? "1 / -1" : "auto"
+                                    }}
+                                />
+                            ))}
                         </Box>
                     </DialogContent>
-                    <DialogActions sx={{ px: 3, pb: 3, pt: 1 }}>
-                        <Button
-                            onClick={handleCerrarModal}
-                            sx={{ color: "#64748b", textTransform: "none", fontWeight: 600 }}
+
+                    <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 2.5, gap: 1 }}>
+                        <Button onClick={handleCerrarModal} disabled={guardando}
+                                sx={{
+                                    flex: { xs: 1, sm: "initial" },
+                                    color: "#64748b",
+                                    textTransform: "none",
+                                    fontWeight: 600
+                                }}
                         >
                             Cancelar
                         </Button>
-                        <Button
-                            type="submit"
-                            variant="outlined"
-                            sx={{
-                                fontWeight: 600,
-                                color: logoGreen,
-                                borderColor: logoGreen,
-                                backgroundColor: "#ffffff",
-                                borderRadius: "10px",
-                                px: 3,
-                                textTransform: "none",
-                                "&:hover": {
-                                    backgroundColor: "rgba(30, 86, 49, 0.08)",
-                                    borderColor: logoGreen,
-                                }
-                            }}
+
+                        <Button type="submit" variant="outlined"
+                                disabled={guardando}
+                                sx={{
+                                    ...buttonStyle,
+                                    flex: { xs: 1, sm: "initial" },
+                                    minWidth: 120
+                                }}
                         >
-                            {isEditing ? "Actualizar" : "Guardar"}
+                            {guardando
+                                ? <CircularProgress size={22}
+                                                    aria-label="Guardando maquinaria"
+                                                    sx={{ color: LOGO_GREEN }}
+                                />
+                                : isEditing ? "Actualizar" : "Guardar"}
                         </Button>
                     </DialogActions>
-                </form>
+                </Box>
+            </Dialog>
+
+            {/* CONFIRMACIÓN DE ELIMINACIÓN */}
+
+            <Dialog
+                open={Boolean(maquinariaEliminar)}
+                onClose={handleCerrarEliminar}
+                fullWidth
+                maxWidth="xs"
+                disableEscapeKeyDown={eliminando}
+                aria-labelledby="eliminar-maquinaria-title"
+                slotProps={{ paper: { sx: { borderRadius: 4 } } }}
+            >
+                <DialogTitle id="eliminar-maquinaria-title" sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1.5,
+                    fontWeight: 700
+                }}>
+                    <DeleteIcon color="error" />
+                    Eliminar Maquinaria
+                </DialogTitle>
+
+                <DialogContent>
+                    <DialogContentText>
+                        ¿Deseas eliminar esta maquinaria?
+                    </DialogContentText>
+
+                    {maquinariaEliminar && (
+                        <Paper elevation={0} sx={{
+                            p: 2,
+                            mt: 2,
+                            borderRadius: 3,
+                            backgroundColor: "#f8fafc",
+                            border: "1px solid #e2e8f0"
+                        }}>
+                            <Typography sx={{ fontWeight: 700, color: "#1e293b" }}>
+                                {maquinariaEliminar.nombre}
+                            </Typography>
+
+                            <Typography variant="body2" color="text.secondary">
+                                Código: {maquinariaEliminar.codigo}
+                            </Typography>
+
+                            <Typography variant="body2" color="text.secondary">
+                                {maquinariaEliminar.marca} {maquinariaEliminar.modelo}
+                            </Typography>
+
+                            <Typography variant="body2" color="text.secondary">
+                                Año: {mostrarValor(maquinariaEliminar.anio)}
+                            </Typography>
+
+                            <Chip size="small" variant="outlined"
+                                  label={obtenerEstadoMaquinaria(maquinariaEliminar.estado).label}
+                                  color={obtenerEstadoMaquinaria(maquinariaEliminar.estado).color}
+                                  sx={{ mt: 1.5 }}
+                            />
+                        </Paper>
+                    )}
+
+                    <Alert severity="warning" sx={{ mt: 2, borderRadius: 2 }}>
+                        Esta maquinaria puede estar relacionada con registros
+                        históricos de uso. Verifica la información antes de eliminarla.
+                    </Alert>
+                </DialogContent>
+
+                <DialogActions sx={{ px: 3, pb: 3 }}>
+                    <Button onClick={handleCerrarEliminar} disabled={eliminando}
+                            sx={{
+                                color: "#64748b",
+                                textTransform: "none",
+                                fontWeight: 600
+                            }}
+                    >
+                        Cancelar
+                    </Button>
+
+                    <Button variant="contained" color="error"
+                            onClick={handleEliminar}
+                            disabled={eliminando}
+                            sx={{
+                                minWidth: 100,
+                                borderRadius: "10px",
+                                textTransform: "none",
+                                fontWeight: 600,
+                                boxShadow: "none"
+                            }}
+                    >
+                        {eliminando
+                            ? <CircularProgress size={22} color="inherit"
+                                                aria-label="Eliminando maquinaria"
+                            />
+                            : "Eliminar"}
+                    </Button>
+                </DialogActions>
             </Dialog>
         </Box>
     );

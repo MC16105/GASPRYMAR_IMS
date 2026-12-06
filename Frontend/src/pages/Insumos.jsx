@@ -1,229 +1,710 @@
 import { useEffect, useState } from "react";
 import {
-    Box, Typography, Paper, Button, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, CircularProgress, Alert, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Tooltip
+    Box,
+    Typography,
+    Paper,
+    Button,
+    Table,
+    TableBody,
+    TableCell,
+    TableContainer,
+    TableHead,
+    TableRow,
+    IconButton,
+    CircularProgress,
+    Alert,
+    Snackbar,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogContentText,
+    DialogActions,
+    TextField,
+    Tooltip,
+    Chip,
+    useMediaQuery,
+    useTheme
 } from "@mui/material";
 
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
-import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
-import { listarInsumo, crearInsumo, actualizarInsumo, eliminarInsumo } from "../services/insumoService";
+import Inventory2Icon from "@mui/icons-material/Inventory2";
+
+import {
+    listarInsumo,
+    crearInsumo,
+    actualizarInsumo,
+    eliminarInsumo
+} from "../services/insumoService";
 
 const logoGreen = "#1E5631";
+
 const initialState = {
     nombre: "",
     unidadMedida: "",
-    stockActual:"",
+    stockActual: "",
     stockMinimo: "",
     precioReferencia: ""
 };
 
+const campos = [
+    {
+        name: "nombre",
+        label: "Nombre",
+        type: "text"
+    },
+    {
+        name: "unidadMedida",
+        label: "Unidad de Medida",
+        type: "text"
+    },
+    {
+        name: "stockActual",
+        label: "Stock Actual",
+        type: "number"
+    },
+    {
+        name: "stockMinimo",
+        label: "Stock Mínimo",
+        type: "number"
+    },
+    {
+        name: "precioReferencia",
+        label: "Precio de Referencia ($)",
+        type: "number"
+    }
+];
+
+const buttonStyle = {
+    fontWeight: 600,
+    color: logoGreen,
+    borderColor: logoGreen,
+    backgroundColor: "#ffffff",
+    borderRadius: "10px",
+    px: 3,
+    py: 1,
+    textTransform: "none",
+    boxShadow: "none",
+    "&:hover": {
+        backgroundColor: "rgba(30, 86, 49, 0.08)",
+        borderColor: logoGreen
+    }
+};
+
+const formatoMoneda = new Intl.NumberFormat("es-SV", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4
+});
+
+const obtenerMensajeError = (err, mensajeDefault) => {
+    const data = err.response?.data;
+
+    if (typeof data?.message === "string" && data.message.trim()) {
+        return data.message;
+    }
+
+    if (typeof data?.mensaje === "string" && data.mensaje.trim()) {
+        return data.mensaje;
+    }
+
+    return mensajeDefault;
+};
+
+// Determinar el estado del inventario
+const obtenerEstadoStock = (stockActual, stockMinimo) => {
+    if (
+        stockActual == null ||
+        stockMinimo == null ||
+        stockActual === "" ||
+        stockMinimo === ""
+    ) {
+        return {
+            label: "Sin datos",
+            color: "default"
+        };
+    }
+
+    const actual = Number(stockActual);
+    const minimo = Number(stockMinimo);
+
+    if (!Number.isFinite(actual) || !Number.isFinite(minimo)) {
+        return {
+            label: "Sin datos",
+            color: "default"
+        };
+    }
+
+    if (actual <= 0) {
+        return {
+            label: "Agotado",
+            color: "error"
+        };
+    }
+
+    if (actual <= minimo) {
+        return {
+            label: "Stock bajo",
+            color: "warning"
+        };
+    }
+
+    return {
+        label: "Disponible",
+        color: "success"
+    };
+};
+
 export default function Insumos() {
+
+    const theme = useTheme();
+    const isMobile = useMediaQuery(
+        theme.breakpoints.down("sm")
+    );
+
     const [insumos, setInsumos] = useState([]);
     const [cargando, setCargando] = useState(true);
-    const [error, setError] = useState("");
+    const [guardando, setGuardando] = useState(false);
+    const [eliminando, setEliminando] = useState(false);
 
     const [openModal, setOpenModal] = useState(false);
     const [insumoActual, setInsumoActual] = useState(initialState);
     const [isEditing, setIsEditing] = useState(false);
 
+    const [openEliminar, setOpenEliminar] = useState(false);
+    const [insumoEliminar, setInsumoEliminar] = useState(null);
+
+    const [notificacion, setNotificacion] = useState({
+        open: false,
+        mensaje: "",
+        severity: "success"
+    });
+
+    const operando = guardando || eliminando;
+
+    // NOTIFICACIONES
+    const mostrarNotificacion = (mensaje, severity = "success") => {
+        setNotificacion({
+            open: true,
+            mensaje,
+            severity
+        });
+    };
+
+    const cerrarNotificacion = (event, reason) => {
+        if (reason === "clickaway") return;
+
+        setNotificacion((prev) => ({
+            ...prev,
+            open: false
+        }));
+    };
+
     useEffect(() => {
         cargarInsumos();
     }, []);
 
+    // LISTAR INSUMOS
     const cargarInsumos = async () => {
         try {
             setCargando(true);
-            setError("");
+
             const respuesta = await listarInsumo();
+
             setInsumos(respuesta.data);
+
+            return true;
+
         } catch (err) {
             console.error(err);
-            setError("No se pudieron cargar los insumos.");
+
+            mostrarNotificacion(
+                obtenerMensajeError(
+                    err,
+                    "No se pudieron cargar los insumos."
+                ),
+                "error"
+            );
+
+            return false;
+
         } finally {
             setCargando(false);
         }
     };
 
+    // ABRIR FORMULARIO DE CREACIÓN
     const handleAbrirCrear = () => {
-        setInsumoActual(initialState);
+        setInsumoActual({ ...initialState });
         setIsEditing(false);
         setOpenModal(true);
     };
 
+    // ABRIR FORMULARIO DE EDICIÓN
     const handleAbrirEditar = (insumo) => {
-        setInsumoActual(insumo);
+        setInsumoActual({ ...insumo });
         setIsEditing(true);
         setOpenModal(true);
     };
 
+    // CERRAR FORMULARIO
     const handleCerrarModal = () => {
+        if (guardando) return;
+
         setOpenModal(false);
-        setInsumoActual(initialState);
+        setInsumoActual({ ...initialState });
     };
 
+    // ACTUALIZAR CAMPOS
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+
+        setInsumoActual((prev) => ({
+            ...prev,
+            [name]: value
+        }));
+    };
+
+    // CREAR O ACTUALIZAR INSUMO
     const handleSubmit = async (e) => {
         e.preventDefault();
+
+        if (operando) return;
+
+        const nombre = insumoActual.nombre.trim();
+        const unidadMedida = insumoActual.unidadMedida.trim();
+
+        if (!nombre || !unidadMedida) {
+            mostrarNotificacion(
+                "Completa el nombre y la unidad de medida.",
+                "warning"
+            );
+            return;
+        }
+
+        const camposNumericos = [
+            "stockActual",
+            "stockMinimo",
+            "precioReferencia"
+        ];
+
+        const valoresInvalidos = camposNumericos.some((campo) => {
+            const valor = insumoActual[campo];
+
+            return (
+                valor == null ||
+                String(valor).trim() === "" ||
+                !Number.isFinite(Number(valor)) ||
+                Number(valor) < 0
+            );
+        });
+
+        if (valoresInvalidos) {
+            mostrarNotificacion(
+                "El stock y el precio deben ser números válidos mayores o iguales a cero.",
+                "warning"
+            );
+            return;
+        }
+
+        const datos = {
+            ...insumoActual,
+            nombre,
+            unidadMedida,
+            stockActual: Number(insumoActual.stockActual),
+            stockMinimo: Number(insumoActual.stockMinimo),
+            precioReferencia: Number(insumoActual.precioReferencia)
+        };
+
         try {
+            setGuardando(true);
+
             if (isEditing) {
-                await actualizarInsumo(insumoActual.id, insumoActual);
+                await actualizarInsumo(
+                    insumoActual.id,
+                    datos
+                );
             } else {
-                await crearInsumo(insumoActual);
+                await crearInsumo(datos);
             }
-            await cargarInsumos();
-            handleCerrarModal();
+
+            setOpenModal(false);
+            setInsumoActual({ ...initialState });
+
+            const actualizado = await cargarInsumos();
+
+            if (actualizado) {
+                mostrarNotificacion(
+                    isEditing
+                        ? "Insumo actualizado correctamente."
+                        : "Insumo registrado correctamente."
+                );
+            } else {
+                mostrarNotificacion(
+                    "Insumo guardado, pero no se pudo actualizar el listado.",
+                    "warning"
+                );
+            }
+
         } catch (err) {
             console.error(err);
-            setError("No se pudo guardar el Insumo.");
+
+            mostrarNotificacion(
+                obtenerMensajeError(
+                    err,
+                    "No se pudo guardar el insumo."
+                ),
+                "error"
+            );
+
+        } finally {
+            setGuardando(false);
         }
     };
 
-    const handleEliminar = async (id) => {
-        if (!window.confirm("¿Deseas eliminar este Insumo?")) {
-            return;
-        }
+    // ABRIR CONFIRMACIÓN DE ELIMINACIÓN
+    const handleAbrirEliminar = (insumo) => {
+        setInsumoEliminar(insumo);
+        setOpenEliminar(true);
+    };
+
+    // CERRAR CONFIRMACIÓN
+    const handleCerrarEliminar = () => {
+        if (eliminando) return;
+
+        setOpenEliminar(false);
+        setInsumoEliminar(null);
+    };
+
+    // ELIMINAR INSUMO
+    const handleEliminar = async () => {
+        if (!insumoEliminar || operando) return;
+
         try {
-            await eliminarInsumo(id);
-            await cargarInsumos();
+            setEliminando(true);
+
+            await eliminarInsumo(insumoEliminar.id);
+
+            setOpenEliminar(false);
+            setInsumoEliminar(null);
+
+            const actualizado = await cargarInsumos();
+
+            if (actualizado) {
+                mostrarNotificacion(
+                    "Insumo eliminado correctamente."
+                );
+            } else {
+                mostrarNotificacion(
+                    "Insumo eliminado, pero no se pudo actualizar el listado.",
+                    "warning"
+                );
+            }
+
         } catch (err) {
             console.error(err);
-            setError("No se pudo eliminar el insumo.");
+
+            mostrarNotificacion(
+                obtenerMensajeError(
+                    err,
+                    "No se pudo eliminar el insumo."
+                ),
+                "error"
+            );
+
+        } finally {
+            setEliminando(false);
         }
     };
 
     return (
-        <Box sx={{ p: 1 }}>
-            {/* Cabecera estilizada */}
+        <Box sx={{ p: { xs: 0, sm: 1 }, minWidth: 0 }}>
+
+            {/* CABECERA RESPONSIVE */}
             <Box
                 sx={{
                     display: "flex",
+                    flexDirection: {
+                        xs: "column",
+                        sm: "row"
+                    },
                     justifyContent: "space-between",
-                    alignItems: "center",
-                    mb: 4,
+                    alignItems: {
+                        xs: "stretch",
+                        sm: "center"
+                    },
+                    gap: 2,
+                    mb: { xs: 2, md: 4 },
                     backgroundColor: "#ffffff",
-                    p: 3,
+                    p: { xs: 2, md: 3 },
                     borderRadius: 4,
                     boxShadow: "0px 2px 4px rgba(0,0,0,0.02)",
                     border: "1px solid #f1f5f9"
                 }}
             >
-                <Box>
-                    <Typography variant="h5" sx={{ fontWeight: 800, color: "#1e293b", letterSpacing: "-0.5px" }}>
+                <Box sx={{ minWidth: 0 }}>
+                    <Typography
+                        variant="h5"
+                        sx={{
+                            fontWeight: 800,
+                            color: "#1e293b",
+                            letterSpacing: "-0.5px",
+                            fontSize: {
+                                xs: "1.25rem",
+                                md: "1.5rem"
+                            }
+                        }}
+                    >
                         Directorio de Insumos
                     </Typography>
-                    <Typography variant="body2" sx={{ color: "#64748b", mt: 0.5 }}>
-                        Gestión y control de cartera de Insumos de GASPRYMAR
+
+                    <Typography
+                        variant="body2"
+                        sx={{
+                            color: "#64748b",
+                            mt: 0.5
+                        }}
+                    >
+                        Gestión y control de existencias de GASPRYMAR
                     </Typography>
                 </Box>
+
                 <Button
                     variant="outlined"
                     startIcon={<AddIcon />}
                     onClick={handleAbrirCrear}
+                    disabled={operando}
                     sx={{
-                        fontWeight: 600,
-                        color: logoGreen,
-                        borderColor: logoGreen,
-                        backgroundColor: "#ffffff",
-                        borderRadius: "10px",
-                        px: 3,
-                        py: 1,
-                        textTransform: "none",
-                        boxShadow: "none",
-                        "&:hover": {
-                            backgroundColor: "rgba(30, 86, 49, 0.08)",
-                            borderColor: logoGreen,
-                        }
+                        ...buttonStyle,
+                        width: {
+                            xs: "100%",
+                            sm: "auto"
+                        },
+                        flexShrink: 0
                     }}
                 >
                     Nuevo Insumo
                 </Button>
             </Box>
 
-            {error && (
-                <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
-                    {error}
-                </Alert>
-            )}
-
-            {/* Tabla con diseño moderno */}
+            {/* TABLA RESPONSIVE */}
             <Paper
                 elevation={0}
                 sx={{
+                    width: "100%",
+                    minWidth: 0,
                     borderRadius: 4,
                     overflow: "hidden",
                     border: "1px solid #e2e8f0",
-                    boxShadow: "0px 4px 20px rgba(0, 0, 0, 0.03)"
+                    boxShadow: "0px 4px 20px rgba(0,0,0,0.03)"
                 }}
             >
                 {cargando ? (
-                    <Box sx={{ display: "flex", justifyContent: "center", p: 6 }}>
-                        <CircularProgress sx={{ color: logoGreen }} />
+                    <Box
+                        sx={{
+                            display: "flex",
+                            justifyContent: "center",
+                            p: 6
+                        }}
+                    >
+                        <CircularProgress
+                            sx={{ color: logoGreen }}
+                        />
                     </Box>
                 ) : (
-                    <TableContainer>
-                        <Table sx={{ minWidth: 650 }}>
-                            <TableHead sx={{ backgroundColor: "#f8fafc" }}>
+                    <TableContainer
+                        sx={{
+                            width: "100%",
+                            overflowX: "auto"
+                        }}
+                    >
+                        <Table
+                            aria-label="Directorio de insumos"
+                            sx={{
+                                minWidth: 900,
+                                "& .MuiTableCell-head": {
+                                    fontWeight: 700,
+                                    color: "#475569",
+                                    whiteSpace: "nowrap",
+                                    py: 2
+                                },
+                                "& .MuiTableCell-body": {
+                                    color: "#334155"
+                                }
+                            }}
+                        >
+                            <TableHead
+                                sx={{
+                                    backgroundColor: "#f8fafc"
+                                }}
+                            >
                                 <TableRow>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569", py: 2 }}>ID</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Nombre</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Unidad de Medida</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Stock Actual</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Stock Minimo</TableCell>
-                                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Precio Referencia</TableCell>
-                                    <TableCell align="center" sx={{ fontWeight: 700, color: "#475569" }}>Acciones</TableCell>
+                                    <TableCell>ID</TableCell>
+                                    <TableCell>Nombre</TableCell>
+                                    <TableCell>Unidad de Medida</TableCell>
+                                    <TableCell align="right">
+                                        Stock Actual
+                                    </TableCell>
+                                    <TableCell align="right">
+                                        Stock Mínimo
+                                    </TableCell>
+                                    <TableCell align="right">
+                                        Precio Referencia
+                                    </TableCell>
+                                    <TableCell align="center">
+                                        Estado
+                                    </TableCell>
+                                    <TableCell align="center">
+                                        Acciones
+                                    </TableCell>
                                 </TableRow>
                             </TableHead>
+
                             <TableBody>
-                                {insumos.map((insumo, index) => (
-                                    <TableRow
-                                        key={insumo.id}
-                                        sx={{
-                                            backgroundColor: index % 2 === 0 ? "#ffffff" : "#fcfdff",
-                                            "&:hover": { backgroundColor: "#f1f5f9" },
-                                            transition: "background-color 0.2s"
-                                        }}
-                                    >
-                                        <TableCell sx={{ color: "#64748b", fontWeight: 500 }}>#{insumo.id}</TableCell>
-                                        <TableCell sx={{ color: "#1e293b", fontWeight: 600 }}>{insumo.nombre}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{insumo.unidadMedida}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{insumo.stockActual}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{insumo.stockMinimo}</TableCell>
-                                        <TableCell sx={{ color: "#334155" }}>{insumo.precioReferencia}</TableCell>
-                                         <TableCell align="center">
-                                            <Tooltip title="Editar">
-                                                <IconButton
+                                {insumos.map((insumo, index) => {
+
+                                    const estado = obtenerEstadoStock(
+                                        insumo.stockActual,
+                                        insumo.stockMinimo
+                                    );
+
+                                    return (
+                                        <TableRow
+                                            key={insumo.id}
+                                            sx={{
+                                                backgroundColor:
+                                                    index % 2 === 0
+                                                        ? "#ffffff"
+                                                        : "#fcfdff",
+                                                "&:hover": {
+                                                    backgroundColor: "#f1f5f9"
+                                                },
+                                                transition:
+                                                    "background-color 0.2s"
+                                            }}
+                                        >
+                                            <TableCell
+                                                sx={{ fontWeight: 500 }}
+                                            >
+                                                #{insumo.id}
+                                            </TableCell>
+
+                                            <TableCell
+                                                sx={{ fontWeight: 600 }}
+                                            >
+                                                {insumo.nombre}
+                                            </TableCell>
+
+                                            <TableCell>
+                                                {insumo.unidadMedida}
+                                            </TableCell>
+
+                                            <TableCell
+                                                align="right"
+                                                sx={{ fontWeight: 700 }}
+                                            >
+                                                {insumo.stockActual}
+                                            </TableCell>
+
+                                            <TableCell align="right">
+                                                {insumo.stockMinimo}
+                                            </TableCell>
+
+                                            <TableCell align="right">
+                                                {insumo.precioReferencia != null
+                                                    ? formatoMoneda.format(
+                                                        insumo.precioReferencia
+                                                    )
+                                                    : "N/D"}
+                                            </TableCell>
+
+                                            {/* ESTADO DEL STOCK */}
+                                            <TableCell align="center">
+                                                <Chip
+                                                    label={estado.label}
+                                                    color={estado.color}
                                                     size="small"
-                                                    onClick={() => handleAbrirEditar(insumo)}
+                                                    variant="outlined"
                                                     sx={{
-                                                        color: "#3b82f6",
-                                                        backgroundColor: "rgba(59, 130, 246, 0.08)",
-                                                        mr: 1,
-                                                        "&:hover": { backgroundColor: "rgba(59, 130, 246, 0.15)" }
+                                                        fontWeight: 600,
+                                                        borderRadius: "8px"
                                                     }}
-                                                >
-                                                    <EditIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                            <Tooltip title="Eliminar">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleEliminar(insumo.id)}
-                                                    sx={{
-                                                        color: "#ef4444",
-                                                        backgroundColor: "rgba(239, 68, 68, 0.08)",
-                                                        "&:hover": { backgroundColor: "rgba(239, 68, 68, 0.15)" }
-                                                    }}
-                                                >
-                                                    <DeleteIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
+                                                />
+                                            </TableCell>
+
+                                            {/* ACCIONES */}
+                                            <TableCell
+                                                align="center"
+                                                sx={{
+                                                    whiteSpace: "nowrap"
+                                                }}
+                                            >
+                                                <Tooltip title="Editar">
+                                                    <span>
+                                                        <IconButton
+                                                            aria-label="Editar insumo"
+                                                            size="small"
+                                                            disabled={operando}
+                                                            onClick={() =>
+                                                                handleAbrirEditar(insumo)
+                                                            }
+                                                            sx={{
+                                                                color: "#3b82f6",
+                                                                backgroundColor:
+                                                                    "rgba(59,130,246,0.08)",
+                                                                mr: 1,
+                                                                "&:hover": {
+                                                                    backgroundColor:
+                                                                        "rgba(59,130,246,0.15)"
+                                                                }
+                                                            }}
+                                                        >
+                                                            <EditIcon fontSize="small" />
+                                                        </IconButton>
+                                                    </span>
+                                                </Tooltip>
+
+                                                <Tooltip title="Eliminar">
+                                                    <span>
+                                                        <IconButton
+                                                            aria-label="Eliminar insumo"
+                                                            size="small"
+                                                            disabled={operando}
+                                                            onClick={() =>
+                                                                handleAbrirEliminar(insumo)
+                                                            }
+                                                            sx={{
+                                                                color: "#ef4444",
+                                                                backgroundColor:
+                                                                    "rgba(239,68,68,0.08)",
+                                                                "&:hover": {
+                                                                    backgroundColor:
+                                                                        "rgba(239,68,68,0.15)"
+                                                                }
+                                                            }}
+                                                        >
+                                                            <DeleteIcon fontSize="small" />
+                                                        </IconButton>
+                                                    </span>
+                                                </Tooltip>
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+
                                 {insumos.length === 0 && (
                                     <TableRow>
-                                        <TableCell colSpan={7} align="center" sx={{ py: 6, color: "#94a3b8" }}>
-                                            No hay insumos registrados en este momento.
+                                        <TableCell
+                                            colSpan={8}
+                                            align="center"
+                                            sx={{
+                                                py: 6,
+                                                color: "#94a3b8"
+                                            }}
+                                        >
+                                            No hay insumos registrados.
                                         </TableCell>
                                     </TableRow>
                                 )}
@@ -233,95 +714,244 @@ export default function Insumos() {
                 )}
             </Paper>
 
-            {/* Modal Estilizado */}
+            {/* FORMULARIO RESPONSIVE */}
             <Dialog
                 open={openModal}
                 onClose={handleCerrarModal}
                 fullWidth
+                fullScreen={isMobile}
                 maxWidth="sm"
-                PaperProps={{
-                    sx: { borderRadius: 4, p: 1 }
+                disableEscapeKeyDown={guardando}
+                slotProps={{
+                    paper: {
+                        sx: {
+                            borderRadius: {
+                                xs: 0,
+                                sm: 4
+                            }
+                        }
+                    }
                 }}
             >
-                <form onSubmit={handleSubmit}>
-                    <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1.5, pb: 1, pt: 2, px: 3 }}>
-                        <PersonAddAlt1Icon sx={{ color: logoGreen }} />
-                        <Typography variant="h6" sx={{ fontWeight: 700, color: "#1e293b" }}>
-                            {isEditing ? "Editar Información del Insumos" : "Registrar Nuevo Insumos"}
-                        </Typography>
+                <Box
+                    component="form"
+                    onSubmit={handleSubmit}
+                    sx={{
+                        display: "flex",
+                        flexDirection: "column",
+                        minHeight: 0,
+                        flex: 1
+                    }}
+                >
+                    <DialogTitle
+                        sx={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 1.5,
+                            py: 3,
+                            fontWeight: 700,
+                            color: "#1e293b"
+                        }}
+                    >
+                        <Inventory2Icon
+                            sx={{ color: logoGreen }}
+                        />
+
+                        {isEditing
+                            ? "Editar Insumo"
+                            : "Registrar Nuevo Insumo"}
                     </DialogTitle>
-                    <DialogContent sx={{ px: 3, py: 2 }}>
-                        <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5, pt: 1 }}>
-                            <TextField
-                                label="Nombre"
-                                fullWidth
-                                required
-                                value={insumoActual.nombre}
-                                onChange={(e) => setInsumoActual({ ...insumoActual, nombre: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Unidad de Medida"
-                                fullWidth
-                                required
-                                value={insumoActual.unidadMedida}
-                                onChange={(e) => setInsumoActual({ ...insumoActual, unidadMedida: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Stock Actual"
-                                fullWidth
-                                required
-                                value={insumoActual.stockActual}
-                                onChange={(e) => setInsumoActual({ ...insumoActual, stockActual: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Stock Minimo"
-                                fullWidth
-                                required
-                                value={insumoActual.stockMinimo}
-                                onChange={(e) => setInsumoActual({ ...insumoActual, stockMinimo: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
-                            <TextField
-                                label="Precio Referencia"
-                                fullWidth
-                                value={insumoActual.precioReferencia}
-                                onChange={(e) => setInsumoActual({ ...insumoActual, precioReferencia: e.target.value })}
-                                sx={{ "& .MuiOutlinedInput-root": { borderRadius: "10px" } }}
-                            />
+
+                    <DialogContent dividers>
+                        <Box
+                            sx={{
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: 2.5,
+                                pt: 1
+                            }}
+                        >
+                            {campos.map((campo) => (
+                                <TextField
+                                    key={campo.name}
+                                    name={campo.name}
+                                    label={campo.label}
+                                    type={campo.type}
+                                    required
+                                    fullWidth
+                                    disabled={guardando}
+                                    value={
+                                        insumoActual[campo.name] ?? ""
+                                    }
+                                    onChange={handleChange}
+                                    slotProps={{
+                                        htmlInput:
+                                            campo.type === "number"
+                                                ? {
+                                                    min: 0,
+                                                    step: "any"
+                                                }
+                                                : {}
+                                    }}
+                                    sx={{
+                                        "& .MuiOutlinedInput-root": {
+                                            borderRadius: "10px"
+                                        }
+                                    }}
+                                />
+                            ))}
                         </Box>
                     </DialogContent>
-                    <DialogActions sx={{ px: 3, pb: 3, pt: 1 }}>
+
+                    <DialogActions
+                        sx={{
+                            p: 3,
+                            gap: 1
+                        }}
+                    >
                         <Button
                             onClick={handleCerrarModal}
-                            sx={{ color: "#64748b", textTransform: "none", fontWeight: 600 }}
+                            disabled={guardando}
+                            sx={{
+                                color: "#64748b",
+                                textTransform: "none",
+                                fontWeight: 600
+                            }}
                         >
                             Cancelar
                         </Button>
+
                         <Button
                             type="submit"
                             variant="outlined"
-                            sx={{
-                                fontWeight: 600,
-                                color: logoGreen,
-                                borderColor: logoGreen,
-                                backgroundColor: "#ffffff",
-                                borderRadius: "10px",
-                                px: 3,
-                                textTransform: "none",
-                                "&:hover": {
-                                    backgroundColor: "rgba(30, 86, 49, 0.08)",
-                                    borderColor: logoGreen,
-                                }
-                            }}
+                            disabled={guardando}
+                            sx={buttonStyle}
                         >
-                            {isEditing ? "Actualizar" : "Guardar"}
+                            {guardando ? (
+                                <CircularProgress
+                                    size={22}
+                                    sx={{ color: logoGreen }}
+                                />
+                            ) : isEditing ? (
+                                "Actualizar"
+                            ) : (
+                                "Guardar"
+                            )}
                         </Button>
                     </DialogActions>
-                </form>
+                </Box>
             </Dialog>
+
+            {/* CONFIRMACIÓN DE ELIMINACIÓN */}
+            <Dialog
+                open={openEliminar}
+                onClose={handleCerrarEliminar}
+                fullWidth
+                maxWidth="xs"
+                disableEscapeKeyDown={eliminando}
+                slotProps={{
+                    paper: {
+                        sx: {
+                            borderRadius: 4
+                        }
+                    }
+                }}
+            >
+                <DialogTitle
+                    sx={{
+                        fontWeight: 700,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 1.5
+                    }}
+                >
+                    <DeleteIcon color="error" />
+                    Eliminar Insumo
+                </DialogTitle>
+
+                <DialogContent>
+                    <DialogContentText>
+                        ¿Deseas eliminar el insumo{" "}
+                        <strong>
+                            {insumoEliminar?.nombre}
+                        </strong>
+                        ?
+                    </DialogContentText>
+
+                    <Alert
+                        severity="warning"
+                        sx={{
+                            mt: 2,
+                            borderRadius: 2
+                        }}
+                    >
+                        El insumo dejará de aparecer en el
+                        listado de registros activos.
+                    </Alert>
+                </DialogContent>
+
+                <DialogActions sx={{ p: 3 }}>
+                    <Button
+                        onClick={handleCerrarEliminar}
+                        disabled={eliminando}
+                        sx={{
+                            color: "#64748b",
+                            textTransform: "none"
+                        }}
+                    >
+                        Cancelar
+                    </Button>
+
+                    <Button
+                        variant="contained"
+                        color="error"
+                        onClick={handleEliminar}
+                        disabled={eliminando}
+                        sx={{
+                            borderRadius: "10px",
+                            textTransform: "none"
+                        }}
+                    >
+                        {eliminando ? (
+                            <CircularProgress
+                                size={22}
+                                color="inherit"
+                            />
+                        ) : (
+                            "Eliminar"
+                        )}
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* NOTIFICACIONES MUI */}
+            <Snackbar
+                open={notificacion.open}
+                autoHideDuration={5000}
+                onClose={cerrarNotificacion}
+                anchorOrigin={{
+                    vertical: "top",
+                    horizontal: "right"
+                }}
+                sx={{
+                    zIndex: (theme) => theme.zIndex.snackbar,
+                    mt: { xs: 1, sm: 8 }
+                }}
+            >
+                <Alert
+                    onClose={cerrarNotificacion}
+                    severity={notificacion.severity}
+                    variant="filled"
+                    elevation={6}
+                    sx={{
+                        width: "100%",
+                        borderRadius: 3,
+                        fontWeight: 500
+                    }}
+                >
+                    {notificacion.mensaje}
+                </Alert>
+            </Snackbar>
         </Box>
     );
 }

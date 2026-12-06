@@ -1,42 +1,192 @@
 import { useEffect, useState } from "react";
-import {Box, Typography, Paper, Button, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton,
-    CircularProgress, Alert, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Tooltip, MenuItem, Divider
+
+import {
+    Box, Typography, Paper, Button, Table,
+    TableBody, TableCell, TableContainer,
+    TableHead, TableRow, IconButton,
+    CircularProgress, Alert, Dialog,
+    DialogTitle, DialogContent, DialogContentText,
+    DialogActions, TextField, Tooltip,
+    MenuItem, Divider, Chip, useMediaQuery
 } from "@mui/material";
+
+import { useTheme } from "@mui/material/styles";
+
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import WaterIcon from "@mui/icons-material/Water";
-import {listarControlesEstanque, crearControlEstanque, eliminarControlEstanque} from "../services/controlEstanqueService";
+import RefreshIcon from "@mui/icons-material/Refresh";
+
+import {
+    listarControlesEstanque,
+    crearControlEstanque,
+    eliminarControlEstanque
+} from "../services/controlEstanqueService";
+
 import api from "../api/axiosConfig";
-const logoGreen = "#1E5631";
+import { useNotification } from "../contexts/NotificationContext";
+import { LOGO_GREEN } from "../layouts/layoutConfig";
+
+
+// ESTADO INICIAL
+
 const initialState = {
     estanqueId: "",
     fecha: "",
     observaciones: "",
     detalles: []
 };
-const detalleVacio = {
+
+const crearDetalleVacio = () => ({
+    key: crypto.randomUUID?.() ??
+        `${Date.now()}-${Math.random()}`,
     insumoId: "",
     cantidad: ""
+});
+
+
+// ESTILOS REUTILIZABLES
+
+const buttonStyle = {
+    fontWeight: 600,
+    color: LOGO_GREEN,
+    borderColor: LOGO_GREEN,
+    borderRadius: "10px",
+    px: 3,
+    py: 1,
+    textTransform: "none",
+    boxShadow: "none",
+    "&:hover": {
+        backgroundColor: "rgba(30,86,49,0.08)",
+        borderColor: LOGO_GREEN
+    }
 };
+
+const inputStyle = {
+    "& .MuiOutlinedInput-root": {
+        borderRadius: "10px"
+    }
+};
+
+const paperStyle = {
+    borderRadius: 4,
+    border: "1px solid #e2e8f0",
+    boxShadow: "0px 4px 20px rgba(0,0,0,0.03)"
+};
+
+const tableStyle = {
+    minWidth: 800,
+    "& .MuiTableCell-head": {
+        fontWeight: 700,
+        color: "#475569",
+        backgroundColor: "#f8fafc",
+        whiteSpace: "nowrap",
+        py: 2
+    },
+    "& .MuiTableCell-body": {
+        color: "#334155"
+    }
+};
+
+
+// FUNCIONES AUXILIARES
+
+const obtenerFechaLocal = () => {
+    const fecha = new Date();
+
+    const anio = fecha.getFullYear();
+    const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+    const dia = String(fecha.getDate()).padStart(2, "0");
+
+    return `${anio}-${mes}-${dia}`;
+};
+
+const formatoCantidad = new Intl.NumberFormat("es-SV", {
+    maximumFractionDigits: 6
+});
+
+const formatearCantidad = (valor) => {
+    if (
+        valor == null ||
+        String(valor).trim() === "" ||
+        !Number.isFinite(Number(valor))
+    ) {
+        return "N/D";
+    }
+
+    return formatoCantidad.format(Number(valor));
+};
+
+const obtenerMensajeError = (err, mensajeDefault) => {
+    const data = err.response?.data;
+
+    if (typeof data?.message === "string" && data.message.trim()) {
+        return data.message;
+    }
+
+    if (typeof data?.mensaje === "string" && data.mensaje.trim()) {
+        return data.mensaje;
+    }
+
+    return mensajeDefault;
+};
+
+
+// COMPONENTE PRINCIPAL
+
 export default function ControlEstanque() {
+
+    const notify = useNotification();
+    const theme = useTheme();
+
+    const isMobile = useMediaQuery(
+        theme.breakpoints.down("sm")
+    );
+
+    // DATOS
+
     const [controles, setControles] = useState([]);
     const [estanques, setEstanques] = useState([]);
     const [insumos, setInsumos] = useState([]);
+
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
+
+    // FORMULARIO
+
     const [openModal, setOpenModal] = useState(false);
-    const [controlActual, setControlActual] = useState(initialState);
+    const [controlActual, setControlActual] = useState({
+        ...initialState
+    });
+
+    const [guardando, setGuardando] = useState(false);
+
+    // CONSULTA DE DETALLES
+
     const [openDetalle, setOpenDetalle] = useState(false);
-    const [controlSeleccionado, setControlSeleccionado] = useState(null);
+    const [controlSeleccionado, setControlSeleccionado] =
+        useState(null);
+
+    // ELIMINACIÓN
+
+    const [controlEliminar, setControlEliminar] = useState(null);
+    const [eliminando, setEliminando] = useState(false);
+
+    const operando = guardando || eliminando;
+
+
     // CARGAR DATOS
+
     useEffect(() => {
         cargarDatos();
     }, []);
+
     const cargarDatos = async () => {
         try {
             setCargando(true);
             setError("");
+
             const [
                 controlesResponse,
                 estanquesResponse,
@@ -46,209 +196,455 @@ export default function ControlEstanque() {
                 api.get("/estanques"),
                 api.get("/insumos")
             ]);
+
             setControles(controlesResponse.data);
             setEstanques(estanquesResponse.data);
             setInsumos(insumosResponse.data);
+
+            return true;
+
         } catch (err) {
-            console.error(err);
+            console.error("Error cargando controles:", err);
+
             setError(
                 "No se pudieron cargar los datos de Control de Estanques."
             );
+
+            return false;
+
         } finally {
             setCargando(false);
         }
     };
-   // NUEVO CONTROL
+
+
+    // ABRIR FORMULARIO
+
     const handleAbrirCrear = () => {
+        if (estanques.length === 0) {
+            notify(
+                "Debes registrar al menos un estanque.",
+                "warning"
+            );
+            return;
+        }
+
+        if (insumos.length === 0) {
+            notify(
+                "Debes registrar al menos un insumo.",
+                "warning"
+            );
+            return;
+        }
+
         setControlActual({
             ...initialState,
-            fecha: new Date()
-                .toISOString()
-                .split("T")[0],
-            detalles: [
-                { ...detalleVacio }
-            ]
+            fecha: obtenerFechaLocal(),
+            detalles: [crearDetalleVacio()]
         });
+
         setOpenModal(true);
     };
+
     const handleCerrarModal = () => {
+        if (guardando) return;
+
         setOpenModal(false);
-        setControlActual(initialState);
+        setControlActual({ ...initialState });
     };
-    // DETALLES
+
+
+    // CAMPOS GENERALES
+
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+
+        setControlActual((prev) => ({
+            ...prev,
+            [name]: value
+        }));
+    };
+
+
+    // ADMINISTRAR DETALLES
+
     const agregarDetalle = () => {
-        setControlActual({
-            ...controlActual,
+        if (guardando) return;
+
+        setControlActual((prev) => ({
+            ...prev,
             detalles: [
-                ...controlActual.detalles,
-                { ...detalleVacio }
+                ...prev.detalles,
+                crearDetalleVacio()
             ]
-        });
+        }));
     };
-    const actualizarDetalle = (
-        index, campo, valor
-    ) => {
-        const nuevosDetalles =
-            [...controlActual.detalles];
-        nuevosDetalles[index] = {
-            ...nuevosDetalles[index],
-            [campo]: valor
-        };
-        setControlActual({
-            ...controlActual,
-            detalles: nuevosDetalles
-        });
+
+    const actualizarDetalle = (key, campo, valor) => {
+        setControlActual((prev) => ({
+            ...prev,
+            detalles: prev.detalles.map((detalle) =>
+                detalle.key === key
+                    ? { ...detalle, [campo]: valor }
+                    : detalle
+            )
+        }));
     };
-    const eliminarDetalle = (index) => {
-        const nuevosDetalles =
-            controlActual.detalles.filter(
-                (_, i) => i !== index
-            );
-        setControlActual({
-            ...controlActual,
-            detalles: nuevosDetalles
-        });
+
+    const eliminarDetalle = (key) => {
+        if (guardando) return;
+
+        setControlActual((prev) => ({
+            ...prev,
+            detalles: prev.detalles.filter(
+                (detalle) => detalle.key !== key
+            )
+        }));
     };
-    // GUARDAR
+
+
+    // CONSULTAR INSUMO
+
+    const obtenerInsumo = (id) =>
+        insumos.find(
+            (insumo) => String(insumo.id) === String(id)
+        );
+
+
+    // CONSUMO ACUMULADO POR INSUMO
+
+    const consumos = controlActual.detalles.reduce(
+        (acumulado, detalle) => {
+
+            const cantidad = Number(detalle.cantidad);
+
+            if (
+                detalle.insumoId !== "" &&
+                Number.isFinite(cantidad) &&
+                cantidad > 0
+            ) {
+                const id = String(detalle.insumoId);
+
+                acumulado[id] =
+                    (acumulado[id] || 0) + cantidad;
+            }
+
+            return acumulado;
+        },
+        {}
+    );
+
+    const obtenerStock = (insumo) => {
+        if (
+            insumo?.stockActual == null ||
+            String(insumo.stockActual).trim() === ""
+        ) {
+            return null;
+        }
+
+        const stock = Number(insumo.stockActual);
+
+        return Number.isFinite(stock) ? stock : null;
+    };
+
+    const hayStockInsuficiente = Object.entries(consumos).some(
+        ([id, cantidad]) => {
+            const stock = obtenerStock(obtenerInsumo(id));
+
+            return stock !== null && cantidad > stock;
+        }
+    );
+
+
+    // GUARDAR CONTROL
+
     const handleSubmit = async (e) => {
         e.preventDefault();
-        setError("");
+
+        if (operando) return;
+
+        const estanqueValido = estanques.some(
+            (estanque) =>
+                String(estanque.id) ===
+                String(controlActual.estanqueId)
+        );
+
+        if (!estanqueValido) {
+            notify("Selecciona un estanque válido.", "warning");
+            return;
+        }
+
+        if (!controlActual.fecha) {
+            notify("Debes ingresar una fecha.", "warning");
+            return;
+        }
+
         if (controlActual.detalles.length === 0) {
-            setError(
-                "El control debe tener al menos un insumo."
+            notify(
+                "El control debe tener al menos un insumo.",
+                "warning"
             );
             return;
         }
+
+        for (const detalle of controlActual.detalles) {
+
+            const insumo = obtenerInsumo(detalle.insumoId);
+            const cantidad = Number(detalle.cantidad);
+
+            if (!insumo) {
+                notify(
+                    "Selecciona un insumo válido en cada detalle.",
+                    "warning"
+                );
+                return;
+            }
+
+            // CONSERVAR RESTRICCIÓN ORIGINAL:
+            // CANTIDADES ENTERAS MAYORES O IGUALES A 1
+
+            if (
+                String(detalle.cantidad).trim() === "" ||
+                !Number.isInteger(cantidad) ||
+                cantidad < 1
+            ) {
+                notify(
+                    "Las cantidades deben ser números enteros mayores o iguales a 1.",
+                    "warning"
+                );
+                return;
+            }
+        }
+
+        // VALIDAR EXISTENCIAS ACUMULADAS
+
+        for (const [id, cantidad] of Object.entries(consumos)) {
+
+            const insumo = obtenerInsumo(id);
+            const stock = obtenerStock(insumo);
+
+            if (stock !== null && cantidad > stock) {
+                notify(
+                    `Stock insuficiente para ${insumo.nombre}. Disponible: ${stock}. Solicitado: ${cantidad}.`,
+                    "warning"
+                );
+                return;
+            }
+        }
+
+        // CONTRATO ORIGINAL CON SPRING BOOT
+
+        const payload = {
+            estanqueId: Number(controlActual.estanqueId),
+            fecha: controlActual.fecha,
+            observaciones: controlActual.observaciones.trim(),
+
+            detalles: controlActual.detalles.map((detalle) => ({
+                insumoId: Number(detalle.insumoId),
+                cantidad: Number(detalle.cantidad)
+            }))
+        };
+
         try {
-            const payload = {
-                estanqueId: Number(controlActual.estanqueId),
-                fecha: controlActual.fecha,
-                observaciones: controlActual.observaciones,
-                detalles: controlActual.detalles.map(
-                        (detalle) => ({
-                            insumoId: Number(detalle.insumoId),
-                            cantidad: Number(detalle.cantidad)
-                        })
-                    )
-            };
+            setGuardando(true);
+
             await crearControlEstanque(payload);
-            await cargarDatos();
-            handleCerrarModal();
+
+            setOpenModal(false);
+            setControlActual({ ...initialState });
+
+            const actualizado = await cargarDatos();
+
+            if (actualizado) {
+                notify(
+                    "Control de estanque registrado correctamente.",
+                    "success"
+                );
+            } else {
+                notify(
+                    "Control registrado, pero no se pudo actualizar el listado.",
+                    "warning"
+                );
+            }
+
         } catch (err) {
-            console.error(err);
-            setError(
-                err.response?.data?.message ||
-                "No se pudo guardar el control del estanque."
+            console.error("Error guardando control:", err);
+
+            notify(
+                obtenerMensajeError(
+                    err,
+                    "No se pudo guardar el control del estanque."
+                ),
+                "error"
             );
+
+        } finally {
+            setGuardando(false);
         }
     };
-   // ELIMINAR
-    const handleEliminar = async (id) => {
-        if (
-            !window.confirm(
-                "¿Deseas eliminar este control de estanque?"
-            )
-        ) {
-            return;
-        }
-        try {
-            await eliminarControlEstanque(id);
-            await cargarDatos();
-        } catch (err) {
-            console.error(err);
-            setError(
-                err.response?.data?.message ||
-                "No se pudo eliminar el control."
-            );
-        }
-    };
-   // VER DETALLE
+
+
+    // CONSULTAR DETALLES
+
     const handleVerDetalle = (control) => {
         setControlSeleccionado(control);
         setOpenDetalle(true);
     };
+
+    const handleCerrarDetalle = () => {
+        setOpenDetalle(false);
+        setControlSeleccionado(null);
+    };
+
+
+    // ELIMINAR CONTROL
+
+    const handleCerrarEliminar = () => {
+        if (eliminando) return;
+
+        setControlEliminar(null);
+    };
+
+    const handleEliminar = async () => {
+        if (!controlEliminar || operando) return;
+
+        try {
+            setEliminando(true);
+
+            await eliminarControlEstanque(controlEliminar.id);
+
+            setControlEliminar(null);
+
+            const actualizado = await cargarDatos();
+
+            if (actualizado) {
+                notify(
+                    "Control de estanque eliminado correctamente.",
+                    "success"
+                );
+            } else {
+                notify(
+                    "Control eliminado, pero no se pudo actualizar el listado.",
+                    "warning"
+                );
+            }
+
+        } catch (err) {
+            console.error("Error eliminando control:", err);
+
+            notify(
+                obtenerMensajeError(
+                    err,
+                    "No se pudo eliminar el control."
+                ),
+                "error"
+            );
+
+        } finally {
+            setEliminando(false);
+        }
+    };
+
+
     return (
-        <Box sx={{ p: 1 }}>
-            {/* CABECERA */}
+
+        <Box sx={{ p: { xs: 0, sm: 1 }, minWidth: 0 }}>
+
+            {/* CABECERA RESPONSIVE */}
+
             <Box
                 sx={{
                     display: "flex",
+                    flexDirection: { xs: "column", sm: "row" },
                     justifyContent: "space-between",
-                    alignItems: "center",
-                    mb: 4,
+                    alignItems: { xs: "stretch", sm: "center" },
+                    gap: 2,
+                    mb: { xs: 2.5, md: 4 },
                     backgroundColor: "#ffffff",
-                    p: 3,
+                    p: { xs: 2, md: 3 },
                     borderRadius: 4,
-                    boxShadow: "0px 2px 4px rgba(0,0,0,0.02)",
-                    border: "1px solid #f1f5f9"
+                    border: "1px solid #f1f5f9",
+                    boxShadow: "0px 2px 4px rgba(0,0,0,0.02)"
                 }}
             >
-                <Box>
+                <Box sx={{ minWidth: 0 }}>
                     <Typography
+                        component="h1"
                         variant="h5"
                         sx={{
                             fontWeight: 800,
                             color: "#1e293b",
-                            letterSpacing: "-0.5px"
+                            letterSpacing: "-0.5px",
+                            fontSize: {
+                                xs: "1.25rem",
+                                sm: "1.5rem"
+                            }
                         }}
                     >
                         Control de Estanques
                     </Typography>
+
                     <Typography
                         variant="body2"
-                        sx={{
-                            color: "#64748b",
-                            mt: 0.5
-                        }}
+                        sx={{ color: "#64748b", mt: 0.5 }}
                     >
-                        Registro del consumo de insumos por estanque de GASPRYMAR
+                        Registro del consumo de insumos por
+                        estanque de GASPRYMAR
                     </Typography>
                 </Box>
+
                 <Button
                     variant="outlined"
                     startIcon={<AddIcon />}
                     onClick={handleAbrirCrear}
+                    disabled={cargando || operando || Boolean(error)}
                     sx={{
-                        fontWeight: 600,
-                        color: logoGreen,
-                        borderColor: logoGreen,
-                        backgroundColor: "#ffffff",
-                        borderRadius: "10px",
-                        px: 3,
-                        py: 1,
-                        textTransform: "none",
-                        "&:hover": {
-                            backgroundColor: "rgba(30, 86, 49, 0.08)",
-                            borderColor: logoGreen
-                        }
+                        ...buttonStyle,
+                        width: { xs: "100%", sm: "auto" },
+                        flexShrink: 0
                     }}
                 >
                     Nuevo Control
                 </Button>
             </Box>
-            {/* ERROR */}
+
+
+            {/* ERROR DE CARGA */}
+
             {error && (
                 <Alert
                     severity="error"
-                    sx={{
-                        mb: 3,
-                        borderRadius: 2
-                    }}
+                    sx={{ mb: 3, borderRadius: 2 }}
+                    action={
+                        <Button
+                            color="inherit"
+                            size="small"
+                            startIcon={<RefreshIcon />}
+                            onClick={cargarDatos}
+                            disabled={cargando || operando}
+                        >
+                            Reintentar
+                        </Button>
+                    }
                 >
                     {error}
                 </Alert>
             )}
-            {/* TABLA */}
+
+
+            {/* TABLA PRINCIPAL */}
+
             <Paper
                 elevation={0}
                 sx={{
-                    borderRadius: 4,
-                    overflow: "hidden",
-                    border: "1px solid #e2e8f0",
-                    boxShadow: "0px 4px 20px rgba(0,0,0,0.03)"
+                    ...paperStyle,
+                    width: "100%",
+                    minWidth: 0,
+                    overflow: "hidden"
                 }}
             >
                 {cargando ? (
+
                     <Box
                         sx={{
                             display: "flex",
@@ -257,32 +653,60 @@ export default function ControlEstanque() {
                         }}
                     >
                         <CircularProgress
-                            sx={{ color: logoGreen }}
+                            aria-label="Cargando controles"
+                            sx={{ color: LOGO_GREEN }}
                         />
                     </Box>
-                ) : (
-                    <TableContainer>
-                        <Table sx={{ minWidth: 800 }}>
-                            <TableHead
+
+                ) : !error ? (
+
+                    <>
+                        {isMobile && (
+                            <Box
                                 sx={{
-                                    backgroundColor: "#f8fafc"
+                                    px: 2,
+                                    py: 1,
+                                    backgroundColor: "#f8fafc",
+                                    borderBottom: "1px solid #e2e8f0"
                                 }}
                             >
-                                <TableRow>
-                                    <TableCell sx={{ fontWeight: 700 }}>ID</TableCell>
-                                    <TableCell sx={{ fontWeight: 700 }}>Estanque</TableCell>
-                                    <TableCell sx={{ fontWeight: 700 }}>Fecha</TableCell>
-                                    <TableCell sx={{ fontWeight: 700 }}>Observaciones</TableCell>
-                                    <TableCell
-                                        align="center"
-                                        sx={{ fontWeight: 700 }}
-                                    >
-                                        Acciones</TableCell>
-                                </TableRow>
-                            </TableHead>
-                            <TableBody>
-                                {controles.map(
-                                    (control, index) => (
+                                <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                >
+                                    Deslice horizontalmente para
+                                    ver todos los datos.
+                                </Typography>
+                            </Box>
+                        )}
+
+                        <TableContainer
+                            sx={{
+                                width: "100%",
+                                maxWidth: "100%",
+                                overflowX: "auto"
+                            }}
+                        >
+                            <Table
+                                aria-label="Controles de estanques"
+                                size={isMobile ? "small" : "medium"}
+                                sx={tableStyle}
+                            >
+                                <TableHead>
+                                    <TableRow>
+                                        <TableCell>ID</TableCell>
+                                        <TableCell>Estanque</TableCell>
+                                        <TableCell>Fecha</TableCell>
+                                        <TableCell>Detalles</TableCell>
+                                        <TableCell>Observaciones</TableCell>
+                                        <TableCell align="center">
+                                            Acciones
+                                        </TableCell>
+                                    </TableRow>
+                                </TableHead>
+
+                                <TableBody>
+                                    {controles.map((control, index) => (
                                         <TableRow
                                             key={control.id}
                                             sx={{
@@ -295,121 +719,191 @@ export default function ControlEstanque() {
                                                 }
                                             }}
                                         >
-                                            <TableCell>#{control.id} </TableCell>
+                                            <TableCell>
+                                                #{control.id}
+                                            </TableCell>
+
+                                            <TableCell sx={{ fontWeight: 600 }}>
+                                                {control.estanque}
+                                            </TableCell>
+
+                                            <TableCell
+                                                sx={{ whiteSpace: "nowrap" }}
+                                            >
+                                                {control.fecha}
+                                            </TableCell>
+
+                                            <TableCell>
+                                                <Chip
+                                                    size="small"
+                                                    color="success"
+                                                    variant="outlined"
+                                                    label={
+                                                        Array.isArray(control.detalles)
+                                                            ? `${control.detalles.length} detalles`
+                                                            : "N/D"
+                                                    }
+                                                />
+                                            </TableCell>
+
                                             <TableCell
                                                 sx={{
-                                                    fontWeight: 600
+                                                    minWidth: 150,
+                                                    maxWidth: 300,
+                                                    overflowWrap: "anywhere"
                                                 }}
                                             >
-                                                {control.estanque}</TableCell>
-                                            <TableCell>{control.fecha}</TableCell>
-                                            <TableCell>{control.observaciones || "N/D"}</TableCell>
+                                                {control.observaciones || "N/D"}
+                                            </TableCell>
+
                                             <TableCell align="center">
-                                                <Tooltip title="Ver detalles">
-                                                    <IconButton
-                                                        size="small"
-                                                        onClick={() =>
-                                                            handleVerDetalle(
-                                                                control
-                                                            )
-                                                        }
-                                                        sx={{
-                                                            color: logoGreen,
-                                                            backgroundColor: "rgba(30,86,49,0.08)",
-                                                            mr: 1
-                                                        }}
-                                                    >
-                                                        <VisibilityIcon
-                                                            fontSize="small"
-                                                        />
-                                                    </IconButton>
-                                                </Tooltip>
-                                                <Tooltip title="Eliminar">
-                                                    <IconButton
-                                                        size="small"
-                                                        onClick={() =>
-                                                            handleEliminar(
-                                                                control.id
-                                                            )
-                                                        }
-                                                        sx={{
-                                                            color: "#ef4444",
-                                                            backgroundColor: "rgba(239,68,68,0.08)"
-                                                        }}
-                                                    >
-                                                        <DeleteIcon
-                                                            fontSize="small"
-                                                        />
-                                                    </IconButton>
-                                                </Tooltip>
+                                                <Box
+                                                    sx={{
+                                                        display: "flex",
+                                                        justifyContent: "center",
+                                                        gap: 1
+                                                    }}
+                                                >
+                                                    <Tooltip title="Ver detalles">
+                                                        <IconButton
+                                                            size="small"
+                                                            aria-label={`Ver control ${control.id}`}
+                                                            onClick={() =>
+                                                                handleVerDetalle(control)
+                                                            }
+                                                            sx={{
+                                                                color: LOGO_GREEN,
+                                                                backgroundColor:
+                                                                    "rgba(30,86,49,0.08)"
+                                                            }}
+                                                        >
+                                                            <VisibilityIcon fontSize="small" />
+                                                        </IconButton>
+                                                    </Tooltip>
+
+                                                    <Tooltip title="Eliminar">
+                                                        <span>
+                                                            <IconButton
+                                                                size="small"
+                                                                aria-label={`Eliminar control ${control.id}`}
+                                                                disabled={operando}
+                                                                onClick={() =>
+                                                                    setControlEliminar(control)
+                                                                }
+                                                                sx={{
+                                                                    color: "#ef4444",
+                                                                    backgroundColor:
+                                                                        "rgba(239,68,68,0.08)"
+                                                                }}
+                                                            >
+                                                                <DeleteIcon fontSize="small" />
+                                                            </IconButton>
+                                                        </span>
+                                                    </Tooltip>
+                                                </Box>
                                             </TableCell>
                                         </TableRow>
-                                    )
-                                )}
-                                {controles.length === 0 && (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={5}
-                                            align="center"
-                                            sx={{
-                                                py: 6,
-                                                color: "#94a3b8"
-                                            }}
-                                        >
-                                            No hay controles de estanque registrados.
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </TableContainer>
-                )}
+                                    ))}
+
+                                    {controles.length === 0 && (
+                                        <TableRow>
+                                            <TableCell
+                                                colSpan={6}
+                                                align="center"
+                                                sx={{ py: 6, color: "#94a3b8" }}
+                                            >
+                                                No hay controles de estanque registrados.
+                                            </TableCell>
+                                        </TableRow>
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </TableContainer>
+
+                        <Box
+                            sx={{
+                                px: 2,
+                                py: 1.5,
+                                borderTop: "1px solid #e2e8f0",
+                                backgroundColor: "#f8fafc"
+                            }}
+                        >
+                            <Typography
+                                variant="caption"
+                                sx={{ color: "#64748b", fontWeight: 600 }}
+                            >
+                                Total de registros: {controles.length}
+                            </Typography>
+                        </Box>
+                    </>
+
+                ) : null}
             </Paper>
+
+
             {/* MODAL NUEVO CONTROL */}
+
             <Dialog
                 open={openModal}
                 onClose={handleCerrarModal}
                 fullWidth
+                fullScreen={isMobile}
                 maxWidth="md"
-                PaperProps={{
-                    sx: {
-                        borderRadius: 4
+                scroll="paper"
+                disableEscapeKeyDown={guardando}
+                aria-labelledby="nuevo-control-title"
+                slotProps={{
+                    paper: {
+                        sx: {
+                            borderRadius: { xs: 0, sm: 4 }
+                        }
                     }
                 }}
             >
-                <form onSubmit={handleSubmit}>
+                <Box
+                    component="form"
+                    onSubmit={handleSubmit}
+                    sx={{
+                        display: "flex",
+                        flexDirection: "column",
+                        flex: 1,
+                        minHeight: 0
+                    }}
+                >
                     <DialogTitle
+                        id="nuevo-control-title"
                         sx={{
                             display: "flex",
                             alignItems: "center",
                             gap: 1.5,
-                            px: 3,
-                            pt: 3
+                            px: { xs: 2, sm: 3 },
+                            py: 2.5,
+                            fontWeight: 700,
+                            color: "#1e293b"
                         }}
                     >
-                        <WaterIcon
-                            sx={{ color: logoGreen }}
-                        />
-                        <Typography
-                            variant="h6"
-                            sx={{ fontWeight: 700 }}
-                        >
-                            Registrar Control de Estanque
-                        </Typography>
+                        <WaterIcon sx={{ color: LOGO_GREEN }} />
+                        Registrar Control de Estanque
                     </DialogTitle>
+
                     <DialogContent
+                        dividers
                         sx={{
-                            px: 3,
-                            py: 2
+                            px: { xs: 2, sm: 3 },
+                            py: 2,
+                            flex: 1,
+                            overflowY: "auto"
                         }}
                     >
+
                         {/* DATOS GENERALES */}
+
                         <Box
                             sx={{
                                 display: "grid",
                                 gridTemplateColumns: {
-                                    xs: "1fr",
-                                    md: "1fr 1fr"
+                                    xs: "minmax(0,1fr)",
+                                    sm: "repeat(2,minmax(0,1fr))"
                                 },
                                 gap: 2.5,
                                 pt: 1
@@ -417,206 +911,369 @@ export default function ControlEstanque() {
                         >
                             <TextField
                                 select
+                                name="estanqueId"
                                 label="Estanque"
                                 required
                                 fullWidth
-                                value={
-                                    controlActual.estanqueId
-                                }
-                                onChange={(e) =>
-                                    setControlActual({
-                                        ...controlActual,
-                                        estanqueId:
-                                        e.target.value
-                                    })
-                                }
+                                disabled={guardando}
+                                value={controlActual.estanqueId}
+                                onChange={handleChange}
+                                sx={inputStyle}
                             >
-                                {estanques.map(
-                                    (estanque) => (
-                                        <MenuItem
-                                            key={estanque.id}
-                                            value={estanque.id}
-                                        >
-                                            {estanque.nombre}
-                                        </MenuItem>
-
-                                    )
-                                )}
+                                {estanques.map((estanque) => (
+                                    <MenuItem
+                                        key={estanque.id}
+                                        value={estanque.id}
+                                    >
+                                        {estanque.nombre}
+                                    </MenuItem>
+                                ))}
                             </TextField>
+
                             <TextField
+                                name="fecha"
                                 label="Fecha"
                                 type="date"
                                 required
                                 fullWidth
-                                InputLabelProps={{
-                                    shrink: true
+                                disabled={guardando}
+                                value={controlActual.fecha}
+                                onChange={handleChange}
+                                slotProps={{
+                                    inputLabel: { shrink: true }
                                 }}
-                                value={
-                                    controlActual.fecha
-                                }
-                                onChange={(e) =>
-                                    setControlActual({
-                                        ...controlActual,
-                                        fecha:
-                                        e.target.value
-                                    })
-                                }
+                                sx={inputStyle}
                             />
+
                             <TextField
+                                name="observaciones"
                                 label="Observaciones"
                                 fullWidth
                                 multiline
-                                rows={2}
-                                value={
-                                    controlActual.observaciones
-                                }
-                                onChange={(e) =>
-                                    setControlActual({
-                                        ...controlActual,
-                                        observaciones:
-                                        e.target.value
-                                    })
-                                }
+                                minRows={2}
+                                disabled={guardando}
+                                value={controlActual.observaciones}
+                                onChange={handleChange}
                                 sx={{
-                                    gridColumn: {
-                                        xs: "auto",
-                                        md: "1 / -1"
-                                    }
+                                    ...inputStyle,
+                                    gridColumn: "1 / -1"
                                 }}
                             />
                         </Box>
+
                         <Divider sx={{ my: 3 }} />
-                        {/* DETALLES */}
+
+
+                        {/* CABECERA DE DETALLES */}
+
                         <Box
                             sx={{
                                 display: "flex",
+                                flexDirection: {
+                                    xs: "column",
+                                    sm: "row"
+                                },
                                 justifyContent: "space-between",
-                                alignItems: "center",
+                                alignItems: {
+                                    xs: "stretch",
+                                    sm: "center"
+                                },
+                                gap: 1.5,
                                 mb: 2
                             }}
                         >
                             <Typography
                                 variant="h6"
                                 sx={{
-                                    fontWeight: 700
+                                    fontWeight: 700,
+                                    color: "#1e293b"
                                 }}
                             >
                                 Insumos Utilizados
                             </Typography>
+
                             <Button
+                                variant="outlined"
                                 startIcon={<AddIcon />}
                                 onClick={agregarDetalle}
-                                sx={{
-                                    color: logoGreen,
-                                    textTransform: "none",
-                                    fontWeight: 600
-                                }}
+                                disabled={guardando}
+                                sx={buttonStyle}
                             >
                                 Agregar Insumo
                             </Button>
                         </Box>
-                        {controlActual.detalles.map(
-                            (detalle, index) => (
+
+
+                        {/* DETALLES DINÁMICOS */}
+
+                        {controlActual.detalles.map((detalle, index) => {
+
+                            const insumo = obtenerInsumo(detalle.insumoId);
+                            const stock = obtenerStock(insumo);
+
+                            const consumoAcumulado =
+                                consumos[String(detalle.insumoId)] || 0;
+
+                            const stockRestante =
+                                stock !== null
+                                    ? stock - consumoAcumulado
+                                    : null;
+
+                            const stockInsuficiente =
+                                stockRestante !== null &&
+                                stockRestante < 0;
+
+                            return (
                                 <Paper
-                                    key={index}
+                                    key={detalle.key}
                                     elevation={0}
                                     sx={{
-                                        p: 2,
+                                        p: { xs: 1.5, sm: 2 },
                                         mb: 2,
                                         borderRadius: 3,
-                                        border: "1px solid #e2e8f0",
+                                        border: stockInsuficiente
+                                            ? "1px solid #ef4444"
+                                            : "1px solid #e2e8f0",
                                         backgroundColor: "#f8fafc"
                                     }}
                                 >
+
+                                    <Box
+                                        sx={{
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            alignItems: "center",
+                                            mb: 2
+                                        }}
+                                    >
+                                        <Typography
+                                            variant="body2"
+                                            sx={{
+                                                fontWeight: 700,
+                                                color: "#475569"
+                                            }}
+                                        >
+                                            Insumo #{index + 1}
+                                        </Typography>
+
+                                        <Tooltip title="Eliminar detalle">
+                                            <span>
+                                                <IconButton
+                                                    color="error"
+                                                    size="small"
+                                                    aria-label={`Eliminar insumo ${index + 1}`}
+                                                    disabled={guardando}
+                                                    onClick={() =>
+                                                        eliminarDetalle(detalle.key)
+                                                    }
+                                                >
+                                                    <DeleteIcon fontSize="small" />
+                                                </IconButton>
+                                            </span>
+                                        </Tooltip>
+                                    </Box>
+
                                     <Box
                                         sx={{
                                             display: "grid",
                                             gridTemplateColumns: {
-                                                xs: "1fr",
-                                                md: "2fr 1fr auto"
+                                                xs: "minmax(0,1fr)",
+                                                sm: "minmax(0,2fr) minmax(0,1fr)"
                                             },
                                             gap: 2,
-                                            alignItems: "center"
+                                            alignItems: "start"
                                         }}
                                     >
-                                        {/* INSUMO */}
                                         <TextField
                                             select
                                             label="Insumo"
                                             required
-                                            value={
-                                                detalle.insumoId
-                                            }
+                                            fullWidth
+                                            disabled={guardando}
+                                            value={detalle.insumoId}
                                             onChange={(e) =>
                                                 actualizarDetalle(
-                                                    index,
+                                                    detalle.key,
                                                     "insumoId",
                                                     e.target.value
                                                 )
                                             }
+                                            sx={inputStyle}
                                         >
-                                            {insumos.map(
-                                                (insumo) => (
-                                                    <MenuItem
-                                                        key={insumo.id}
-                                                        value={insumo.id}
-                                                    >
-                                                        {insumo.nombre}
-                                                        {" — Stock: "}
-                                                        {insumo.stockActual}
-                                                    </MenuItem>
-                                                )
-                                            )}
+                                            {insumos.map((item) => (
+                                                <MenuItem
+                                                    key={item.id}
+                                                    value={item.id}
+                                                    sx={{ whiteSpace: "normal" }}
+                                                >
+                                                    {item.nombre}
+                                                    {" — Stock: "}
+                                                    {formatearCantidad(item.stockActual)}
+                                                </MenuItem>
+                                            ))}
                                         </TextField>
-                                        {/* CANTIDAD */}
+
                                         <TextField
                                             label="Cantidad"
                                             type="number"
                                             required
-                                            inputProps={{
-                                                min: 1,
-                                                step: 1
-                                            }}
-                                            value={
-                                                detalle.cantidad
+                                            fullWidth
+                                            disabled={guardando}
+                                            value={detalle.cantidad}
+                                            error={stockInsuficiente}
+                                            helperText={
+                                                stockInsuficiente
+                                                    ? "Stock insuficiente"
+                                                    : insumo?.unidadMedida || ""
                                             }
                                             onChange={(e) =>
                                                 actualizarDetalle(
-                                                    index,
+                                                    detalle.key,
                                                     "cantidad",
                                                     e.target.value
                                                 )
                                             }
-                                        />
-                                        {/* ELIMINAR */}
-                                        <Tooltip title="Eliminar detalle">
-                                            <IconButton
-                                                color="error"
-                                                onClick={() =>
-                                                    eliminarDetalle(
-                                                        index
-                                                    )
+                                            slotProps={{
+                                                htmlInput: {
+                                                    min: 1,
+                                                    step: 1
                                                 }
-                                            >
-                                                <DeleteIcon />
-                                            </IconButton>
-                                        </Tooltip>
+                                            }}
+                                            sx={inputStyle}
+                                        />
                                     </Box>
+
+
+                                    {/* INFORMACIÓN DEL INVENTARIO */}
+
+                                    {insumo && (
+                                        <Box
+                                            sx={{
+                                                display: "flex",
+                                                flexWrap: "wrap",
+                                                gap: 1,
+                                                mt: 2
+                                            }}
+                                        >
+                                            <Chip
+                                                size="small"
+                                                variant="outlined"
+                                                label={
+                                                    `Disponible: ${
+                                                        formatearCantidad(stock)
+                                                    }`
+                                                }
+                                            />
+
+                                            <Chip
+                                                size="small"
+                                                variant="outlined"
+                                                label={
+                                                    `Consumo acumulado: ${
+                                                        formatearCantidad(consumoAcumulado)
+                                                    }`
+                                                }
+                                            />
+
+                                            {stockRestante !== null && (
+                                                <Chip
+                                                    size="small"
+                                                    color={
+                                                        stockInsuficiente
+                                                            ? "error"
+                                                            : "success"
+                                                    }
+                                                    variant="outlined"
+                                                    label={
+                                                        `Restante estimado: ${
+                                                            formatearCantidad(stockRestante)
+                                                        }`
+                                                    }
+                                                />
+                                            )}
+                                        </Box>
+                                    )}
                                 </Paper>
-                            )
+                            );
+                        })}
+
+
+                        {/* SIN DETALLES */}
+
+                        {controlActual.detalles.length === 0 && (
+                            <Alert
+                                severity="info"
+                                sx={{ borderRadius: 2 }}
+                            >
+                                Agrega al menos un insumo para
+                                registrar el control.
+                            </Alert>
                         )}
+
+
+                        {/* RESUMEN DEL CONTROL */}
+
+                        <Paper
+                            elevation={0}
+                            sx={{
+                                p: 2,
+                                mt: 2,
+                                borderRadius: 3,
+                                backgroundColor: "rgba(30,86,49,0.05)",
+                                border: "1px solid rgba(30,86,49,0.15)"
+                            }}
+                        >
+                            <Typography
+                                variant="caption"
+                                color="text.secondary"
+                            >
+                                Resumen del control
+                            </Typography>
+
+                            <Typography
+                                variant="h6"
+                                sx={{
+                                    fontWeight: 800,
+                                    color: LOGO_GREEN
+                                }}
+                            >
+                                {controlActual.detalles.length} detalles
+                            </Typography>
+
+                            <Typography
+                                variant="body2"
+                                color="text.secondary"
+                            >
+                                {Object.keys(consumos).length} insumos
+                                diferentes con cantidad ingresada
+                            </Typography>
+                        </Paper>
+
+                        {hayStockInsuficiente && (
+                            <Alert
+                                severity="warning"
+                                sx={{ mt: 2, borderRadius: 2 }}
+                            >
+                                El consumo solicitado supera las
+                                existencias disponibles de uno o
+                                más insumos.
+                            </Alert>
+                        )}
+
                     </DialogContent>
+
                     <DialogActions
                         sx={{
-                            px: 3,
-                            pb: 3
+                            px: { xs: 2, sm: 3 },
+                            py: 2.5,
+                            gap: 1
                         }}
                     >
                         <Button
-                            onClick={
-                                handleCerrarModal
-                            }
+                            onClick={handleCerrarModal}
+                            disabled={guardando}
                             sx={{
+                                flex: { xs: 1, sm: "initial" },
                                 color: "#64748b",
                                 textTransform: "none",
                                 fontWeight: 600
@@ -624,62 +1281,183 @@ export default function ControlEstanque() {
                         >
                             Cancelar
                         </Button>
+
                         <Button
                             type="submit"
                             variant="outlined"
+                            disabled={
+                                guardando ||
+                                controlActual.detalles.length === 0 ||
+                                hayStockInsuficiente
+                            }
                             sx={{
-                                color: logoGreen,
-                                borderColor: logoGreen,
-                                borderRadius: "10px",
-                                px: 3,
-                                fontWeight: 600,
-                                textTransform: "none"
+                                ...buttonStyle,
+                                flex: { xs: 1, sm: "initial" },
+                                minWidth: 120
                             }}
                         >
-                            Guardar Control
+                            {guardando ? (
+                                <CircularProgress
+                                    size={22}
+                                    aria-label="Guardando control"
+                                    sx={{ color: LOGO_GREEN }}
+                                />
+                            ) : (
+                                "Guardar Control"
+                            )}
                         </Button>
                     </DialogActions>
-                </form>
+                </Box>
             </Dialog>
+
+
             {/* MODAL VER DETALLES */}
+
             <Dialog
                 open={openDetalle}
-                onClose={() =>
-                    setOpenDetalle(false)
-                }
+                onClose={handleCerrarDetalle}
                 fullWidth
+                fullScreen={isMobile}
                 maxWidth="md"
+                scroll="paper"
+                aria-labelledby="detalle-control-title"
+                slotProps={{
+                    paper: {
+                        sx: {
+                            borderRadius: { xs: 0, sm: 4 }
+                        }
+                    }
+                }}
             >
-                <DialogTitle>Detalle del Control de Estanque</DialogTitle>
-                <DialogContent>
+                <DialogTitle
+                    id="detalle-control-title"
+                    sx={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 1.5,
+                        fontWeight: 700
+                    }}
+                >
+                    <WaterIcon sx={{ color: LOGO_GREEN }} />
+                    Detalle del Control de Estanque
+                </DialogTitle>
+
+                <DialogContent dividers>
                     {controlSeleccionado && (
                         <>
-                            <Typography sx={{ mb: 1 }}>
-                                <strong>Estanque:</strong>{" "}
-                                {controlSeleccionado.estanque}
+                            <Paper
+                                elevation={0}
+                                sx={{
+                                    p: 2,
+                                    mb: 3,
+                                    borderRadius: 3,
+                                    backgroundColor: "#f8fafc",
+                                    border: "1px solid #e2e8f0"
+                                }}
+                            >
+                                <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                >
+                                    Control #{controlSeleccionado.id}
+                                </Typography>
+
+                                <Typography
+                                    variant="h6"
+                                    sx={{
+                                        color: LOGO_GREEN,
+                                        fontWeight: 800
+                                    }}
+                                >
+                                    {controlSeleccionado.estanque}
+                                </Typography>
+
+                                <Typography variant="body2" sx={{ mt: 1 }}>
+                                    <strong>Fecha:</strong>{" "}
+                                    {controlSeleccionado.fecha}
+                                </Typography>
+
+                                <Typography
+                                    variant="body2"
+                                    sx={{
+                                        mt: 1,
+                                        overflowWrap: "anywhere"
+                                    }}
+                                >
+                                    <strong>Observaciones:</strong>{" "}
+                                    {controlSeleccionado.observaciones || "N/D"}
+                                </Typography>
+                            </Paper>
+
+                            <Typography
+                                variant="subtitle1"
+                                sx={{ fontWeight: 700, mb: 2 }}
+                            >
+                                Insumos utilizados
                             </Typography>
-                            <Typography sx={{ mb: 2 }}>
-                                <strong>Fecha:</strong>{" "}
-                                {controlSeleccionado.fecha}
-                            </Typography>
-                            <TableContainer>
-                                <Table>
-                                    <TableHead>
+
+                            <TableContainer
+                                component={Paper}
+                                elevation={0}
+                                sx={{
+                                    border: "1px solid #e2e8f0",
+                                    borderRadius: 3,
+                                    overflowX: "auto"
+                                }}
+                            >
+                                <Table
+                                    size={isMobile ? "small" : "medium"}
+                                    aria-label="Detalle de insumos utilizados"
+                                    sx={{ minWidth: 260 }}
+                                >
+                                    <TableHead
+                                        sx={{ backgroundColor: "#f8fafc" }}
+                                    >
                                         <TableRow>
-                                            <TableCell>Insumo</TableCell>
-                                            <TableCell>Cantidad</TableCell>
+                                            <TableCell sx={{ fontWeight: 700 }}>
+                                                Insumo
+                                            </TableCell>
+
+                                            <TableCell
+                                                align="right"
+                                                sx={{ fontWeight: 700 }}
+                                            >
+                                                Cantidad
+                                            </TableCell>
                                         </TableRow>
                                     </TableHead>
+
                                     <TableBody>
                                         {controlSeleccionado.detalles?.map(
-                                            (detalle) => (
-                                                <TableRow
-                                                    key={detalle.id}
-                                                >
-                                                    <TableCell>{detalle.nombreInsumo}</TableCell>
-                                                    <TableCell>{detalle.cantidad}</TableCell>
+                                            (detalle, index) => (
+                                                <TableRow key={detalle.id ?? index}>
+                                                    <TableCell>
+                                                        {detalle.nombreInsumo}
+                                                    </TableCell>
+
+                                                    <TableCell
+                                                        align="right"
+                                                        sx={{
+                                                            color: LOGO_GREEN,
+                                                            fontWeight: 700
+                                                        }}
+                                                    >
+                                                        {formatearCantidad(detalle.cantidad)}
+                                                    </TableCell>
                                                 </TableRow>
                                             )
+                                        )}
+
+                                        {!controlSeleccionado.detalles?.length && (
+                                            <TableRow>
+                                                <TableCell
+                                                    colSpan={2}
+                                                    align="center"
+                                                    sx={{ py: 4 }}
+                                                >
+                                                    No hay detalles disponibles.
+                                                </TableCell>
+                                            </TableRow>
                                         )}
                                     </TableBody>
                                 </Table>
@@ -687,16 +1465,144 @@ export default function ControlEstanque() {
                         </>
                     )}
                 </DialogContent>
-                <DialogActions>
+
+                <DialogActions sx={{ px: 3, py: 2 }}>
                     <Button
-                        onClick={() =>
-                            setOpenDetalle(false)
-                        }
+                        variant="outlined"
+                        onClick={handleCerrarDetalle}
+                        sx={{
+                            ...buttonStyle,
+                            width: { xs: "100%", sm: "auto" }
+                        }}
                     >
                         Cerrar
                     </Button>
                 </DialogActions>
             </Dialog>
+
+
+            {/* CONFIRMACIÓN DE ELIMINACIÓN */}
+
+            <Dialog
+                open={Boolean(controlEliminar)}
+                onClose={handleCerrarEliminar}
+                fullWidth
+                maxWidth="xs"
+                disableEscapeKeyDown={eliminando}
+                aria-labelledby="eliminar-control-title"
+                slotProps={{
+                    paper: {
+                        sx: { borderRadius: 4 }
+                    }
+                }}
+            >
+                <DialogTitle
+                    id="eliminar-control-title"
+                    sx={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 1.5,
+                        fontWeight: 700
+                    }}
+                >
+                    <DeleteIcon color="error" />
+                    Eliminar Control
+                </DialogTitle>
+
+                <DialogContent>
+                    <DialogContentText>
+                        ¿Deseas eliminar el control de estanque
+                        #{controlEliminar?.id}?
+                    </DialogContentText>
+
+                    {controlEliminar && (
+                        <Paper
+                            elevation={0}
+                            sx={{
+                                p: 2,
+                                mt: 2,
+                                borderRadius: 3,
+                                backgroundColor: "#f8fafc",
+                                border: "1px solid #e2e8f0"
+                            }}
+                        >
+                            <Typography
+                                variant="body1"
+                                sx={{
+                                    fontWeight: 700,
+                                    color: "#1e293b"
+                                }}
+                            >
+                                {controlEliminar.estanque}
+                            </Typography>
+
+                            <Typography
+                                variant="body2"
+                                color="text.secondary"
+                            >
+                                Fecha: {controlEliminar.fecha}
+                            </Typography>
+
+                            {Array.isArray(controlEliminar.detalles) && (
+                                <Chip
+                                    size="small"
+                                    variant="outlined"
+                                    label={`${controlEliminar.detalles.length} detalles`}
+                                    sx={{ mt: 1 }}
+                                />
+                            )}
+                        </Paper>
+                    )}
+
+                    <Alert
+                        severity="warning"
+                        sx={{ mt: 2, borderRadius: 2 }}
+                    >
+                        Este registro está relacionado con el
+                        consumo de inventario. Verifica la
+                        información antes de eliminarlo.
+                    </Alert>
+                </DialogContent>
+
+                <DialogActions sx={{ px: 3, pb: 3 }}>
+                    <Button
+                        onClick={handleCerrarEliminar}
+                        disabled={eliminando}
+                        sx={{
+                            color: "#64748b",
+                            textTransform: "none",
+                            fontWeight: 600
+                        }}
+                    >
+                        Cancelar
+                    </Button>
+
+                    <Button
+                        variant="contained"
+                        color="error"
+                        onClick={handleEliminar}
+                        disabled={eliminando}
+                        sx={{
+                            minWidth: 100,
+                            borderRadius: "10px",
+                            textTransform: "none",
+                            fontWeight: 600,
+                            boxShadow: "none"
+                        }}
+                    >
+                        {eliminando ? (
+                            <CircularProgress
+                                size={22}
+                                color="inherit"
+                                aria-label="Eliminando control"
+                            />
+                        ) : (
+                            "Eliminar"
+                        )}
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
         </Box>
     );
 }
