@@ -11,15 +11,12 @@ import {
 } from "@mui/material";
 
 import { useTheme } from "@mui/material/styles";
-
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import LocalGasStationIcon from "@mui/icons-material/LocalGasStation";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import PaymentsIcon from "@mui/icons-material/Payments";
-import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
-
 import {
     listarCargasCombustible,
     crearCargaCombustible,
@@ -166,59 +163,6 @@ const obtenerMensajeError = (err, mensajeDefault) => {
     return mensajeDefault;
 };
 
-// TARJETA DE RESUMEN
-
-function TarjetaResumen({ titulo, valor, icono, color }) {
-    return (
-        <Paper
-            elevation={0}
-            sx={{
-                ...paperStyle,
-                p: { xs: 2, md: 2.5 },
-                borderLeft: `4px solid ${color}`,
-                display: "flex",
-                alignItems: "center",
-                gap: 2,
-                minWidth: 0
-            }}
-        >
-            <Box
-                sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    width: 48,
-                    height: 48,
-                    flexShrink: 0,
-                    borderRadius: 3,
-                    backgroundColor: `${color}15`,
-                    color
-                }}
-            >
-                {icono}
-            </Box>
-
-            <Box sx={{ minWidth: 0 }}>
-                <Typography variant="caption" color="text.secondary">
-                    {titulo}
-                </Typography>
-
-                <Typography
-                    variant="h5"
-                    sx={{
-                        fontWeight: 800,
-                        color: "#1e293b",
-                        fontSize: { xs: "1.2rem", md: "1.5rem" },
-                        overflowWrap: "anywhere"
-                    }}
-                >
-                    {valor}
-                </Typography>
-            </Box>
-        </Paper>
-    );
-}
-
 // COMPONENTE PRINCIPAL
 
 export default function CargaCombustible() {
@@ -279,30 +223,6 @@ export default function CargaCombustible() {
             setCargando(false);
         }
     };
-
-    // RESUMEN GENERAL
-
-    const totalGalones = cargas.reduce(
-        (total, carga) =>
-            total + (esNumeroValido(carga.galones)
-                ? Number(carga.galones)
-                : 0),
-        0
-    );
-
-    const totalGastado = cargas.reduce(
-        (total, carga) =>
-            total + (esNumeroValido(carga.total)
-                ? Number(carga.total)
-                : 0),
-        0
-    );
-
-    const resumenCompleto = cargas.every(
-        (carga) =>
-            esNumeroValido(carga.galones) &&
-            esNumeroValido(carga.total)
-    );
 
     const pagination = usePagination(cargas, 10);
 
@@ -634,53 +554,6 @@ export default function CargaCombustible() {
                 >
                     {error}
                 </Alert>
-            )}
-
-            {/* RESUMEN GENERAL */}
-
-            {!cargando && !error && (
-                <>
-                    <Box
-                        sx={{
-                            display: "grid",
-                            gridTemplateColumns: {
-                                xs: "minmax(0,1fr)",
-                                sm: "repeat(2,minmax(0,1fr))",
-                                lg: "repeat(3,minmax(0,1fr))"
-                            },
-                            gap: 2,
-                            mb: 3
-                        }}
-                    >
-                        <TarjetaResumen
-                            titulo="Cargas registradas"
-                            valor={cargas.length}
-                            icono={<ReceiptLongIcon />}
-                            color="#3b82f6"
-                        />
-
-                        <TarjetaResumen
-                            titulo="Galones registrados"
-                            valor={formatearCantidad(totalGalones)}
-                            icono={<LocalGasStationIcon />}
-                            color="#d97706"
-                        />
-
-                        <TarjetaResumen
-                            titulo="Gasto registrado"
-                            valor={formatearMoneda(totalGastado)}
-                            icono={<PaymentsIcon />}
-                            color={LOGO_GREEN}
-                        />
-                    </Box>
-
-                    {!resumenCompleto && (
-                        <Alert severity="warning" sx={{ mb: 3 }}>
-                            El resumen es parcial porque existen
-                            registros sin cantidades o importes válidos.
-                        </Alert>
-                    )}
-                </>
             )}
 
             {/* TABLA PRINCIPAL */}

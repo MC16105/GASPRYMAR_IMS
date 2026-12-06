@@ -67,7 +67,7 @@ export default function Login() {
 
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
-    const [error, setError] = useState(false);
+    const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (e) => {
@@ -75,7 +75,7 @@ export default function Login() {
 
         if (loading) return;
 
-        setError(false);
+        setError("");
         setLoading(true);
 
         try {
@@ -84,29 +84,44 @@ export default function Login() {
                 password
             });
 
-            localStorage.setItem(
-                "token",
-                respuesta.token
-            );
+            const token = respuesta?.token;
 
-            if (respuesta.nombre_completo) {
-                localStorage.setItem(
-                    "nombre_completo",
-                    respuesta.nombre_completo
-                );
-            } else if (respuesta.user?.nombre_completo) {
-                localStorage.setItem(
-                    "nombre_completo",
-                    respuesta.user.nombre_completo
-                );
-            } else {
-                localStorage.removeItem("nombre_completo");
+            // Validar respuesta del backend
+            if (
+                typeof token !== "string" ||
+                !token.trim() ||
+                token === "undefined" ||
+                token === "null"
+            ) {
+                setError("Respuesta de autenticación inválida.");
+                return;
             }
+
+            // Almacenar JWT
+            localStorage.setItem("token", token);
+
+            // Eliminar datos anteriores que ya no utilizamos
+            localStorage.removeItem("nombre_completo");
+            localStorage.removeItem("nombreCompleto");
+
+            setPassword("");
 
             navigate("/dashboard", { replace: true });
 
-        } catch {
-            setError(true);
+        } catch (err) {
+            const status = err.response?.status;
+
+            if (status === 401 || status === 403) {
+                setError("Usuario o contraseña incorrectos.");
+            } else if (err.code === "ECONNABORTED") {
+                setError("El servidor tardó demasiado en responder.");
+            } else if (!err.response) {
+                setError("No se pudo establecer conexión con el servidor.");
+            } else if (status >= 500) {
+                setError("Error interno del servidor. Intenta más tarde.");
+            } else {
+                setError("No se pudo iniciar sesión.");
+            }
         } finally {
             setLoading(false);
         }
@@ -237,7 +252,7 @@ export default function Login() {
                                 color: "#ffffff"
                             }}
                         >
-                            Usuario o contraseña incorrectos
+                            {error}
                         </Alert>
                     )}
 

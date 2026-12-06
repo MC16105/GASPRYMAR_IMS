@@ -1,7 +1,10 @@
 import axios from "axios";
-
+import { limpiarSesion } from "../utils/session";
 const api = axios.create({
-    baseURL: "http://localhost:8080/api",
+    baseURL: import.meta.env.VITE_API_URL || "http://localhost:8080/api",
+
+    timeout: 30000,
+
     headers: {
         "Content-Type": "application/json",
     },
@@ -11,38 +14,38 @@ const api = axios.create({
 api.interceptors.request.use(
     (config) => {
         const token = localStorage.getItem("token");
+
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
         }
+
         return config;
     },
-    (error) => {
-        return Promise.reject(error);
-    }
+    (error) => Promise.reject(error)
 );
 
 // RESPONSE
 api.interceptors.response.use(
-    (response) => {
-        return response;
-    },
+    (response) => response,
+
     (error) => {
         const status = error.response?.status;
-        // Token inválido o expirado
+
+        // TOKEN INVÁLIDO O EXPIRADO
         if (status === 401) {
-            localStorage.removeItem("token");
-            localStorage.removeItem("rol");
-            localStorage.removeItem("username");
-            localStorage.removeItem("nombreCompleto");
-            window.location.href = "/";
+            limpiarSesion();
+            if (window.location.pathname !== "/") {
+                window.location.replace("/");
+            }
         }
-        // Usuario autenticado, pero sin permiso
+
+        // ACCESO DENEGADO
         if (status === 403) {
             console.warn(
                 "Acceso denegado: no tienes permisos para realizar esta acción."
             );
-
         }
+
         return Promise.reject(error);
     }
 );

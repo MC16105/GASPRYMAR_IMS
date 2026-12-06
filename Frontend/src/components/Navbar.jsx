@@ -13,7 +13,7 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import WbSunnyRoundedIcon from "@mui/icons-material/WbSunnyRounded";
 import WbTwilightRoundedIcon from "@mui/icons-material/WbTwilightRounded";
 import NightsStayRoundedIcon from "@mui/icons-material/NightsStayRounded";
-
+import { limpiarSesion } from "../utils/session";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -65,9 +65,7 @@ export default function Navbar({
     const navigate = useNavigate();
 
     const handleLogout = () => {
-        localStorage.removeItem("token");
-
-
+        limpiarSesion();
         navigate("/", { replace: true });
     };
 
