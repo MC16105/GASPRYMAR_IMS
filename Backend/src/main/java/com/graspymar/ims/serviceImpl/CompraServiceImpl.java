@@ -24,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 
 @Service
 @RequiredArgsConstructor
@@ -207,14 +209,13 @@ public class CompraServiceImpl implements CompraService {
             CompraRequestDTO dto
     ) {
 
-        // Se conserva el comportamiento original
         throw new UnsupportedOperationException(
                 "Actualizar compras aún no implementado."
         );
     }
 
     // =====================================================
-    // ELIMINAR COMPRA (ELIMINACIÓN LÓGICA)
+    // ELIMINAR COMPRA Y REVERTIR EXISTENCIAS
     // =====================================================
 
     @Override
@@ -228,15 +229,81 @@ public class CompraServiceImpl implements CompraService {
                         )
                 );
 
-        // Evitar eliminar dos veces la misma compra
+        // Evitar anular dos veces la misma compra
         if (!Boolean.TRUE.equals(compra.getActivo())) {
             throw new IllegalArgumentException(
                     "La compra ya se encuentra inactiva."
             );
         }
 
-        // Eliminación lógica
-        // No se descuentan automáticamente los insumos comprados
+        // Acumular cantidades por ID de insumo
+        Map<Long, BigDecimal> cantidadesPorInsumo =
+                new LinkedHashMap<>();
+
+        Map<Long, Insumo> insumosPorId =
+                new LinkedHashMap<>();
+
+        for (DetalleCompra detalle : compra.getDetalles()) {
+
+            Insumo insumo = detalle.getInsumo();
+
+            BigDecimal cantidad = BigDecimal.valueOf(
+                    detalle.getCantidad()
+            );
+
+            cantidadesPorInsumo.merge(
+                    insumo.getId(),
+                    cantidad,
+                    BigDecimal::add
+            );
+
+            insumosPorId.put(insumo.getId(), insumo);
+        }
+
+        // =================================================
+        // VALIDAR TODAS LAS EXISTENCIAS
+        // =================================================
+
+        for (Map.Entry<Long, BigDecimal> entrada :
+                cantidadesPorInsumo.entrySet()) {
+
+            Insumo insumo = insumosPorId.get(entrada.getKey());
+
+            BigDecimal cantidad = entrada.getValue();
+
+            if (insumo.getStockActual().compareTo(cantidad) < 0) {
+
+                throw new IllegalArgumentException(
+                        "No se puede anular la compra. " +
+                                "Stock insuficiente para el insumo: " +
+                                insumo.getNombre() +
+                                ". Disponible: " +
+                                insumo.getStockActual() +
+                                ". Requerido: " +
+                                cantidad
+                );
+            }
+        }
+
+        // =================================================
+        // DESCONTAR LAS EXISTENCIAS COMPRADAS
+        // =================================================
+
+        for (Map.Entry<Long, BigDecimal> entrada :
+                cantidadesPorInsumo.entrySet()) {
+
+            Insumo insumo = insumosPorId.get(entrada.getKey());
+
+            BigDecimal cantidad = entrada.getValue();
+
+            insumo.setStockActual(
+                    insumo.getStockActual().subtract(cantidad)
+            );
+
+            insumoRepository.save(insumo);
+        }
+
+        // Eliminación lógica de la compra
         compra.setActivo(false);
 
         compraRepository.save(compra);

@@ -42,7 +42,6 @@ public class VentaServiceImpl implements VentaService {
     @Transactional
     public VentaResponseDTO crear(VentaRequestDTO dto) {
 
-        // Buscar cliente
         Cliente cliente = clienteRepository.findById(dto.getClienteId())
                 .orElseThrow(() ->
                         new EntityNotFoundException(
@@ -50,21 +49,18 @@ public class VentaServiceImpl implements VentaService {
                         )
                 );
 
-        // Validar que el cliente esté activo
         if (!Boolean.TRUE.equals(cliente.getActivo())) {
             throw new IllegalArgumentException(
                     "No se puede registrar la venta porque el cliente está inactivo."
             );
         }
 
-        // Validar que existan detalles
         if (dto.getDetalles() == null || dto.getDetalles().isEmpty()) {
             throw new IllegalArgumentException(
                     "La venta debe tener al menos un detalle."
             );
         }
 
-        // Construir venta
         Venta venta = Venta.builder()
                 .cliente(cliente)
                 .fecha(dto.getFecha())
@@ -74,10 +70,8 @@ public class VentaServiceImpl implements VentaService {
 
         BigDecimal total = BigDecimal.ZERO;
 
-        // Procesar detalles
         for (DetalleVentaRequestDTO detalleDTO : dto.getDetalles()) {
 
-            // Buscar producto
             Producto producto = productoRepository.findById(
                             detalleDTO.getProductoId()
                     )
@@ -87,7 +81,6 @@ public class VentaServiceImpl implements VentaService {
                             )
                     );
 
-            // Validar que el producto esté activo
             if (!Boolean.TRUE.equals(producto.getActivo())) {
                 throw new IllegalArgumentException(
                         "No se puede vender el producto '" +
@@ -96,7 +89,6 @@ public class VentaServiceImpl implements VentaService {
                 );
             }
 
-            // Validar cantidad positiva
             if (detalleDTO.getCantidad() == null ||
                     detalleDTO.getCantidad().compareTo(BigDecimal.ZERO) <= 0) {
 
@@ -107,7 +99,6 @@ public class VentaServiceImpl implements VentaService {
                 );
             }
 
-            // Validar precio unitario
             if (detalleDTO.getPrecioUnitario() == null ||
                     detalleDTO.getPrecioUnitario().compareTo(BigDecimal.ZERO) < 0) {
 
@@ -118,7 +109,6 @@ public class VentaServiceImpl implements VentaService {
                 );
             }
 
-            // Validar stock disponible
             if (producto.getStockActual()
                     .compareTo(detalleDTO.getCantidad()) < 0) {
 
@@ -128,11 +118,9 @@ public class VentaServiceImpl implements VentaService {
                 );
             }
 
-            // Calcular subtotal
             BigDecimal subtotal = detalleDTO.getPrecioUnitario()
                     .multiply(detalleDTO.getCantidad());
 
-            // Construir detalle
             DetalleVenta detalle = DetalleVenta.builder()
                     .venta(venta)
                     .producto(producto)
@@ -141,13 +129,10 @@ public class VentaServiceImpl implements VentaService {
                     .subtotal(subtotal)
                     .build();
 
-            // Agregar detalle a la venta
             venta.getDetalles().add(detalle);
 
-            // Acumular total
             total = total.add(subtotal);
 
-            // Descontar stock
             producto.setStockActual(
                     producto.getStockActual()
                             .subtract(detalleDTO.getCantidad())
@@ -156,10 +141,8 @@ public class VentaServiceImpl implements VentaService {
             productoRepository.save(producto);
         }
 
-        // Establecer monto total
         venta.setMontoTotal(total);
 
-        // Guardar venta
         Venta ventaGuardada = ventaRepository.save(venta);
 
         return toResponse(ventaGuardada);
@@ -194,7 +177,6 @@ public class VentaServiceImpl implements VentaService {
                         )
                 );
 
-        // No mostrar ventas inactivas en la consulta normal
         if (!Boolean.TRUE.equals(venta.getActivo())) {
             throw new EntityNotFoundException(
                     "La venta no se encuentra activa."
@@ -218,7 +200,7 @@ public class VentaServiceImpl implements VentaService {
     }
 
     // =====================================================
-    // ELIMINAR VENTA (ELIMINACIÓN LÓGICA)
+    // ELIMINAR VENTA Y RESTITUIR STOCK
     // =====================================================
 
     @Override
@@ -232,14 +214,27 @@ public class VentaServiceImpl implements VentaService {
                         )
                 );
 
-        // Evitar eliminar nuevamente una venta inactiva
+        // Evitar anular nuevamente una venta inactiva
         if (!Boolean.TRUE.equals(venta.getActivo())) {
             throw new IllegalArgumentException(
                     "La venta ya se encuentra inactiva."
             );
         }
 
-        // Eliminación lógica
+        // Restituir las cantidades vendidas al inventario
+        for (DetalleVenta detalle : venta.getDetalles()) {
+
+            Producto producto = detalle.getProducto();
+
+            producto.setStockActual(
+                    producto.getStockActual()
+                            .add(detalle.getCantidad())
+            );
+
+            productoRepository.save(producto);
+        }
+
+        // Eliminación lógica de la venta
         venta.setActivo(false);
 
         ventaRepository.save(venta);

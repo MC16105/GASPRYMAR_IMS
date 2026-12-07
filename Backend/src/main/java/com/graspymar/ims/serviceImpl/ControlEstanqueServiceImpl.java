@@ -192,14 +192,13 @@ public class ControlEstanqueServiceImpl implements ControlEstanqueService {
             ControlEstanqueRequestDTO dto
     ) {
 
-        // Se conserva el comportamiento original
         throw new UnsupportedOperationException(
                 "Actualizar aún no implementado."
         );
     }
 
     // =====================================================
-    // ELIMINAR CONTROL (ELIMINACIÓN LÓGICA)
+    // ELIMINAR CONTROL Y RESTITUIR EXISTENCIAS
     // =====================================================
 
     @Override
@@ -214,15 +213,31 @@ public class ControlEstanqueServiceImpl implements ControlEstanqueService {
                         )
                 );
 
-        // Evitar eliminar dos veces el mismo control
+        // Evitar anular dos veces el mismo control
         if (!Boolean.TRUE.equals(control.getActivo())) {
             throw new IllegalArgumentException(
                     "El control de estanque ya se encuentra inactivo."
             );
         }
 
-        // Eliminación lógica
-        // No se devuelven automáticamente los insumos consumidos
+        // Restituir los insumos consumidos
+        for (DetalleControlEstanque detalle : control.getDetalles()) {
+
+            Insumo insumo = detalle.getInsumo();
+
+            BigDecimal cantidad = BigDecimal.valueOf(
+                    detalle.getCantidad()
+            );
+
+            // Devolver existencias al inventario
+            insumo.setStockActual(
+                    insumo.getStockActual().add(cantidad)
+            );
+
+            insumoRepository.save(insumo);
+        }
+
+        // Eliminación lógica del control
         control.setActivo(false);
 
         controlEstanqueRepository.save(control);
