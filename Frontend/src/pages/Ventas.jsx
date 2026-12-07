@@ -46,6 +46,9 @@ import api from "../api/axiosConfig";
 
 import { useNotification } from "../contexts/NotificationContext";
 import { LOGO_GREEN } from "../layouts/layoutConfig";
+import { canCreate, canDelete } from "../utils/permissions";
+
+const MODULE = "ventas";
 
 
 // ESTADO INICIAL
@@ -98,8 +101,8 @@ const paperStyle = {
 const tableStyle = {
     "& .MuiTableCell-head": {
         fontWeight: 700,
-        color: "#475569",
-        backgroundColor: "#f8fafc",
+        color: "#14532d",
+        backgroundColor: "#dcfce7",
         whiteSpace: "nowrap",
         py: 2
     },
@@ -245,6 +248,8 @@ const obtenerStock = (producto) => {
 export default function Ventas() {
 
     const notify = useNotification();
+    const puedeCrear = canCreate(MODULE);
+    const puedeAnular = canDelete(MODULE);
     const theme = useTheme();
 
     const isMobile = useMediaQuery(
@@ -349,6 +354,8 @@ export default function Ventas() {
     // ABRIR NUEVA VENTA
 
     const handleAbrirCrear = () => {
+
+        if (!canCreate(MODULE)) return;
 
         if (clientes.length === 0) {
 
@@ -528,6 +535,8 @@ export default function Ventas() {
     const handleSubmit = async (e) => {
 
         e.preventDefault();
+
+        if (!canCreate(MODULE)) return;
 
         if (operando) return;
 
@@ -754,6 +763,8 @@ export default function Ventas() {
 
     const handleAbrirEliminar = (venta) => {
 
+        if (!canDelete(MODULE)) return;
+
         setVentaEliminar(venta);
     };
 
@@ -768,6 +779,8 @@ export default function Ventas() {
     // ELIMINAR VENTA
 
     const handleEliminar = async () => {
+
+        if (!canDelete(MODULE)) return;
 
         if (!ventaEliminar || operando) return;
 
@@ -784,14 +797,14 @@ export default function Ventas() {
             if (actualizado) {
 
                 notify(
-                    "Venta eliminada correctamente.",
+                    "Venta anulada correctamente.",
                     "success"
                 );
 
             } else {
 
                 notify(
-                    "Venta eliminada, pero no se pudo actualizar el listado.",
+                    "Venta anulada, pero no se pudo actualizar el listado.",
                     "warning"
                 );
             }
@@ -803,7 +816,7 @@ export default function Ventas() {
             notify(
                 obtenerMensajeError(
                     err,
-                    "No se pudo eliminar la venta."
+                    "No se pudo anular la venta."
                 ),
                 "error"
             );
@@ -836,7 +849,7 @@ export default function Ventas() {
                     },
                     gap: 2,
                     mb: { xs: 2.5, md: 4 },
-                    backgroundColor: "#ffffff",
+                    background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
                     p: { xs: 2, md: 3 },
                     borderRadius: 4,
                     border: "1px solid #f1f5f9",
@@ -851,7 +864,7 @@ export default function Ventas() {
                         variant="h5"
                         sx={{
                             fontWeight: 800,
-                            color: "#1e293b",
+                            color: "#ffffff",
                             letterSpacing: "-0.5px",
                             fontSize: {
                                 xs: "1.25rem",
@@ -865,7 +878,7 @@ export default function Ventas() {
                     <Typography
                         variant="body2"
                         sx={{
-                            color: "#64748b",
+                            color: "#dcfce7",
                             mt: 0.5
                         }}
                     >
@@ -875,26 +888,30 @@ export default function Ventas() {
 
                 </Box>
 
-                <Button
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={handleAbrirCrear}
-                    disabled={
-                        operando ||
-                        cargando ||
-                        Boolean(error)
-                    }
-                    sx={{
-                        ...buttonStyle,
-                        width: {
-                            xs: "100%",
-                            sm: "auto"
-                        },
-                        flexShrink: 0
-                    }}
-                >
-                    Nueva Venta
-                </Button>
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
+                        startIcon={<AddIcon />}
+                        onClick={handleAbrirCrear}
+                        disabled={
+                            operando ||
+                            cargando ||
+                            Boolean(error)
+                        }
+                        sx={{
+                            ...buttonStyle,
+                            borderColor: "#ffffff",
+                            "&:hover": { backgroundColor: "#dcfce7", borderColor: "#ffffff" },
+                            width: {
+                                xs: "100%",
+                                sm: "auto"
+                            },
+                            flexShrink: 0
+                        }}
+                    >
+                        Nueva Venta
+                    </Button>
+                )}
 
             </Box>
 
@@ -956,6 +973,12 @@ export default function Ventas() {
                 ) : !error ? (
 
                     <>
+
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2.5, py: 2, borderBottom: "1px solid #dcfce7" }}>
+                            <PointOfSaleIcon sx={{ color: LOGO_GREEN }} />
+                            <Typography sx={{ fontWeight: 700, color: LOGO_GREEN }}>Ventas registradas</Typography>
+                            <Typography variant="caption" sx={{ ml: "auto", color: "#64748b" }}>{ventas.length} registros</Typography>
+                        </Box>
 
                         {isMobile && (
 
@@ -1028,10 +1051,10 @@ export default function Ventas() {
                                                 backgroundColor:
                                                     index % 2 === 0
                                                         ? "#ffffff"
-                                                        : "#fcfdff",
+                                                        : "#f0fdf4",
 
                                                 "&:hover": {
-                                                    backgroundColor: "#f1f5f9"
+                                                    backgroundColor: "#dcfce7"
                                                 }
                                             }}
                                         >
@@ -1101,9 +1124,9 @@ export default function Ventas() {
                                                                     handleVerDetalle(venta)
                                                                 }
                                                                 sx={{
-                                                                    color: LOGO_GREEN,
+                                                                    color: "#3b82f6",
                                                                     backgroundColor:
-                                                                        "rgba(30,86,49,0.08)"
+                                                                        "rgba(59,130,246,0.08)"
                                                                 }}
                                                             >
                                                                 <VisibilityIcon fontSize="small" />
@@ -1114,29 +1137,31 @@ export default function Ventas() {
                                                     </Tooltip>
 
 
-                                                    <Tooltip title="Eliminar">
+                                                    {puedeAnular && (
+                                                        <Tooltip title="Anular">
 
-                                                        <span>
+                                                            <span>
 
-                                                            <IconButton
-                                                                size="small"
-                                                                aria-label={`Eliminar venta ${venta.id}`}
-                                                                disabled={operando}
-                                                                onClick={() =>
-                                                                    handleAbrirEliminar(venta)
-                                                                }
-                                                                sx={{
-                                                                    color: "#ef4444",
-                                                                    backgroundColor:
-                                                                        "rgba(239,68,68,0.08)"
-                                                                }}
-                                                            >
-                                                                <DeleteIcon fontSize="small" />
-                                                            </IconButton>
+                                                                <IconButton
+                                                                    size="small"
+                                                                    aria-label={`Anular venta ${venta.id}`}
+                                                                    disabled={operando}
+                                                                    onClick={() =>
+                                                                        handleAbrirEliminar(venta)
+                                                                    }
+                                                                    sx={{
+                                                                        color: "#ef4444",
+                                                                        backgroundColor:
+                                                                            "rgba(239,68,68,0.08)"
+                                                                    }}
+                                                                >
+                                                                    <DeleteIcon fontSize="small" />
+                                                                </IconButton>
 
-                                                        </span>
+                                                            </span>
 
-                                                    </Tooltip>
+                                                        </Tooltip>
+                                                    )}
 
                                                 </Box>
 
@@ -1186,7 +1211,7 @@ export default function Ventas() {
             ========================= */}
 
             <Dialog
-                open={openModal}
+                open={puedeCrear && openModal}
                 onClose={handleCerrarModal}
                 fullWidth
                 fullScreen={isMobile}
@@ -2153,7 +2178,7 @@ export default function Ventas() {
             ========================= */}
 
             <Dialog
-                open={Boolean(ventaEliminar)}
+                open={puedeAnular && Boolean(ventaEliminar)}
                 onClose={handleCerrarEliminar}
                 fullWidth
                 maxWidth="xs"
@@ -2178,7 +2203,7 @@ export default function Ventas() {
 
                     <DeleteIcon color="error" />
 
-                    Eliminar Venta
+                    Anular Venta
 
                 </DialogTitle>
 
@@ -2186,7 +2211,7 @@ export default function Ventas() {
                 <DialogContent>
 
                     <DialogContentText>
-                        ¿Deseas eliminar la venta
+                        ¿Deseas anular la venta
                         #{ventaEliminar?.id}?
                     </DialogContentText>
 
@@ -2236,9 +2261,9 @@ export default function Ventas() {
                         severity="warning"
                         sx={{ mt: 2, borderRadius: 2 }}
                     >
-                        Esta operación está relacionada con
-                        movimientos de inventario. Verifica
-                        la venta antes de continuar.
+                        Al anular esta venta, el sistema restituirá al inventario
+                        las cantidades de productos registradas.
+                        Confirma únicamente si corresponde revertir la venta.
                     </Alert>
 
                 </DialogContent>
@@ -2278,12 +2303,12 @@ export default function Ventas() {
                             <CircularProgress
                                 size={22}
                                 color="inherit"
-                                aria-label="Eliminando venta"
+                                aria-label="Anulando venta"
                             />
 
                         ) : (
 
-                            "Eliminar"
+                            "Anular"
 
                         )}
 

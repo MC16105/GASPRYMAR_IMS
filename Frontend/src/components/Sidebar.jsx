@@ -37,7 +37,11 @@ import {
     NAVBAR_HEIGHT,
     LOGO_GREEN
 } from "../layouts/layoutConfig";
-
+import {
+    canAccess,
+    getRole,
+    isValidRole
+} from "../utils/permissions";
 const menuSections = [
     {
         title: "Principal",
@@ -45,7 +49,8 @@ const menuSections = [
             {
                 text: "Inicio",
                 icon: <HomeIcon />,
-                path: "/dashboard"
+                path: "/dashboard",
+                module: null
             }
         ]
     },
@@ -55,32 +60,38 @@ const menuSections = [
             {
                 text: "Clientes",
                 icon: <PersonIcon />,
-                path: "/dashboard/clientes"
+                path: "/dashboard/clientes",
+                module: "clientes"
             },
             {
                 text: "Proveedores",
                 icon: <LocalShippingIcon />,
-                path: "/dashboard/proveedores"
+                path: "/dashboard/proveedores",
+                module: "proveedores"
             },
             {
                 text: "Insumos",
                 icon: <Inventory2Icon />,
-                path: "/dashboard/insumos"
+                path: "/dashboard/insumos",
+                module: "insumos"
             },
             {
                 text: "Productos",
                 icon: <CategoryIcon />,
-                path: "/dashboard/productos"
+                path: "/dashboard/productos",
+                module: "productos"
             },
             {
                 text: "Vehículos",
                 icon: <LocalShippingIcon />,
-                path: "/dashboard/vehiculos"
+                path: "/dashboard/vehiculos",
+                module: "vehiculos"
             },
             {
                 text: "Estanques",
                 icon: <WaterIcon />,
-                path: "/dashboard/estanques"
+                path: "/dashboard/estanques",
+                module: "estanques"
             }
         ]
     },
@@ -90,37 +101,44 @@ const menuSections = [
             {
                 text: "Compras",
                 icon: <ShoppingCartIcon />,
-                path: "/dashboard/compras"
+                path: "/dashboard/compras",
+                module: "compras"
             },
             {
                 text: "Ventas",
                 icon: <ReceiptIcon />,
-                path: "/dashboard/ventas"
+                path: "/dashboard/ventas",
+                module: "ventas"
             },
             {
                 text: "Producción",
                 icon: <Inventory2Icon />,
-                path: "/dashboard/producciones"
+                path: "/dashboard/producciones",
+                module: "producciones"
             },
             {
                 text: "Control de Estanques",
                 icon: <WaterIcon />,
-                path: "/dashboard/control_estanque"
+                path: "/dashboard/control_estanque",
+                module: "control_estanque"
             },
             {
                 text: "Carga de Combustible",
                 icon: <LocalGasStationIcon />,
-                path: "/dashboard/carga_combustibles"
+                path: "/dashboard/carga_combustibles",
+                module: "carga_combustibles"
             },
             {
                 text: "Maquinarias",
                 icon: <PrecisionManufacturingIcon />,
-                path: "/dashboard/maquinarias"
+                path: "/dashboard/maquinarias",
+                module: "maquinarias"
             },
             {
                 text: "Control de Maquinaria",
                 icon: <SettingsIcon />,
-                path: "/dashboard/control_maquinaria"
+                path: "/dashboard/control_maquinaria",
+                module: "control_maquinaria"
             }
         ]
     },
@@ -130,7 +148,8 @@ const menuSections = [
             {
                 text: "Usuarios",
                 icon: <SecurityIcon />,
-                path: "/dashboard/usuarios"
+                path: "/dashboard/usuarios",
+                module: "usuarios"
             }
         ]
     }
@@ -145,6 +164,21 @@ export default function Sidebar({
     const location = useLocation();
 
     const theme = useTheme();
+
+    const rol = getRole();
+
+    const visibleMenuSections = menuSections.map((section) => ({
+            ...section,
+
+            items: section.items.filter((item) => {
+                if (!isValidRole(rol)) return false;
+
+                if (item.module === null) return true;
+
+                return canAccess(item.module);
+            })
+        }))
+        .filter((section) => section.items.length > 0);
 
     const isDesktop = useMediaQuery(
         theme.breakpoints.up("md")
@@ -249,7 +283,7 @@ export default function Sidebar({
                     gap: 1.5
                 }}
             >
-                {menuSections.map((section) => (
+                {visibleMenuSections.map((section) => (
                     <Box
                         key={section.title}
                         sx={{ px: 2 }}

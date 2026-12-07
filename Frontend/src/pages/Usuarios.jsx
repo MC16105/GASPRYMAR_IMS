@@ -30,6 +30,9 @@ import {
 import api from "../api/axiosConfig";
 import { useNotification } from "../contexts/NotificationContext";
 import { LOGO_GREEN } from "../layouts/layoutConfig";
+import { canAccess, canCreate, canUpdate, canDelete } from "../utils/permissions";
+
+const MODULE = "usuarios";
 
 // ESTADO INICIAL
 
@@ -79,8 +82,8 @@ const tableStyle = {
     minWidth: 850,
     "& .MuiTableCell-head": {
         fontWeight: 700,
-        color: "#475569",
-        backgroundColor: "#f8fafc",
+        color: "#14532d",
+        backgroundColor: "#dcfce7",
         whiteSpace: "nowrap",
         py: 2
     },
@@ -102,8 +105,8 @@ const obtenerColorRol = (rol) => {
         case "VENTAS":
         case "ROLE_VENTAS":
             return "success";
-        case "BODEGA":
-        case "ROLE_BODEGA":
+        case "PRODUCCION":
+        case "ROLE_PRODUCCION":
             return "warning";
         default:
             return "default";
@@ -114,6 +117,12 @@ const obtenerColorRol = (rol) => {
 
 export default function Usuarios() {
     const notify = useNotification();
+    const puedeConsultar = canAccess(MODULE);
+    const puedeCrear = canCreate(MODULE);
+    const puedeEditar = canUpdate(MODULE);
+    const puedeEliminar = canDelete(MODULE);
+    const mostrarAcciones = puedeEditar || puedeEliminar;
+    const columnasVisibles = columnas.filter(c => c !== "Acciones" || mostrarAcciones);
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
@@ -142,6 +151,12 @@ export default function Usuarios() {
     }, []);
 
     const cargarDatos = async () => {
+        if (!canAccess(MODULE)) {
+            setUsuarios([]);
+            setRoles([]);
+            setCargando(false);
+            return false;
+        }
         try {
             setCargando(true);
             setError("");
@@ -166,6 +181,10 @@ export default function Usuarios() {
     // FORMULARIO
 
     const handleAbrirCrear = () => {
+        if (!canCreate(MODULE)) {
+            notify("No tienes permisos para realizar esta operación.", "error");
+            return;
+        }
         if (roles.length === 0) {
             notify("No hay roles disponibles.", "warning");
             return;
@@ -178,6 +197,10 @@ export default function Usuarios() {
     };
 
     const handleAbrirEditar = (usuario) => {
+        if (!canUpdate(MODULE)) {
+            notify("No tienes permisos para realizar esta operación.", "error");
+            return;
+        }
         const rolEncontrado = roles.find(
             (rol) => rol.nombre === usuario.rol
         );
@@ -220,6 +243,10 @@ export default function Usuarios() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!(isEditing ? canUpdate(MODULE) : canCreate(MODULE))) {
+            notify("No tienes permisos para realizar esta operación.", "error");
+            return;
+        }
 
         if (operando) return;
 
@@ -309,6 +336,10 @@ export default function Usuarios() {
     };
 
     const handleEliminar = async () => {
+        if (!canDelete(MODULE)) {
+            notify("No tienes permisos para realizar esta operación.", "error");
+            return;
+        }
         if (!usuarioEliminar || operando) return;
 
         try {
@@ -337,6 +368,8 @@ export default function Usuarios() {
         }
     };
 
+    if (!puedeConsultar) return <Alert severity="warning">Acceso restringido.</Alert>;
+
     return (
         <Box sx={{ p: { xs: 0, sm: 1 }, minWidth: 0 }}>
 
@@ -344,6 +377,7 @@ export default function Usuarios() {
 
             <Paper elevation={0} sx={{
                 ...paperStyle,
+                background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
                 display: "flex",
                 flexDirection: { xs: "column", sm: "row" },
                 justifyContent: "space-between",
@@ -353,32 +387,37 @@ export default function Usuarios() {
                 p: { xs: 2, md: 3 }
             }}>
                 <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="overline" sx={{ color: "#bbf7d0", fontWeight: 700 }}>GASPRYMAR IMS · SEGURIDAD</Typography>
                     <Typography component="h1" variant="h5" sx={{
                         fontWeight: 800,
-                        color: "#1e293b",
+                        color: "#ffffff",
                         letterSpacing: "-0.5px",
                         fontSize: { xs: "1.25rem", sm: "1.5rem" }
                     }}>
                         Gestión de Usuarios
                     </Typography>
 
-                    <Typography variant="body2" sx={{ color: "#64748b", mt: 0.5 }}>
+                    <Typography variant="body2" sx={{ color: "#dcfce7", mt: 0.5 }}>
                         Administración de cuentas y accesos de GASPRYMAR
                     </Typography>
                 </Box>
 
-                <Button variant="outlined"
-                        startIcon={<AddIcon />}
-                        onClick={handleAbrirCrear}
-                        disabled={cargando || operando || Boolean(error)}
-                        sx={{
-                            ...buttonStyle,
-                            width: { xs: "100%", sm: "auto" },
-                            flexShrink: 0
-                        }}
-                >
-                    Nuevo Usuario
-                </Button>
+                {puedeCrear && (
+                    <Button variant="outlined"
+                            startIcon={<AddIcon />}
+                            onClick={handleAbrirCrear}
+                            disabled={cargando || operando || Boolean(error)}
+                            sx={{
+                                ...buttonStyle,
+                                backgroundColor: "#ffffff",
+                                "&:hover": { backgroundColor: "#dcfce7" },
+                                width: { xs: "100%", sm: "auto" },
+                                flexShrink: 0
+                            }}
+                    >
+                        Nuevo Usuario
+                    </Button>
+                )}
             </Paper>
 
             {/* ERROR DE CARGA */}
@@ -407,6 +446,13 @@ export default function Usuarios() {
                 minWidth: 0,
                 overflow: "hidden"
             }}>
+                {!cargando && !error && (
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, p: 2, borderBottom: "1px solid #dcfce7" }}>
+                        <PersonAddIcon sx={{ color: LOGO_GREEN }} />
+                        <Typography sx={{ fontWeight: 700, color: LOGO_GREEN, flex: 1 }}>Usuarios registrados</Typography>
+                        <Chip size="small" label={`${usuarios.length} registros`} sx={{ backgroundColor: "#dcfce7", color: "#14532d" }} />
+                    </Box>
+                )}
                 {cargando ? (
                     <Box sx={{ display: "flex", justifyContent: "center", p: 6 }}>
                         <CircularProgress sx={{ color: LOGO_GREEN }}
@@ -430,7 +476,7 @@ export default function Usuarios() {
                             >
                                 <TableHead>
                                     <TableRow>
-                                        {columnas.map((columna) => (
+                                        {columnasVisibles.map((columna) => (
                                             <TableCell key={columna}
                                                        align={columna === "Acciones" ? "center" : "left"}
                                             >
@@ -444,8 +490,8 @@ export default function Usuarios() {
                                     {pagination.registrosPaginados.map((usuario, index) => (
                                         <TableRow key={usuario.id} sx={{
                                             backgroundColor: index % 2 === 0
-                                                ? "#ffffff" : "#fcfdff",
-                                            "&:hover": { backgroundColor: "#f1f5f9" }
+                                                ? "#ffffff" : "#f0fdf4",
+                                            "&:hover": { backgroundColor: "#dcfce7" }
                                         }}>
                                             <TableCell>#{usuario.id}</TableCell>
 
@@ -470,13 +516,15 @@ export default function Usuarios() {
                                                 />
                                             </TableCell>
 
-                                            <TableCell align="center">
-                                                <Box sx={{
-                                                    display: "flex",
-                                                    justifyContent: "center",
-                                                    gap: 1
-                                                }}>
-                                                    <Tooltip title="Editar">
+                                            {mostrarAcciones && (
+                                                <TableCell align="center">
+                                                    <Box sx={{
+                                                        display: "flex",
+                                                        justifyContent: "center",
+                                                        gap: 1
+                                                    }}>
+                                                        {puedeEditar && (
+                                                            <Tooltip title="Editar">
                                                         <span>
                                                             <IconButton size="small"
                                                                         disabled={operando}
@@ -490,14 +538,19 @@ export default function Usuarios() {
                                                                 <EditIcon fontSize="small" />
                                                             </IconButton>
                                                         </span>
-                                                    </Tooltip>
+                                                            </Tooltip>
+                                                        )}
 
-                                                    <Tooltip title="Eliminar">
+                                                        {puedeEliminar && (
+                                                            <Tooltip title="Eliminar">
                                                         <span>
                                                             <IconButton size="small"
                                                                         disabled={operando}
                                                                         aria-label={`Eliminar ${usuario.username}`}
-                                                                        onClick={() => setUsuarioEliminar(usuario)}
+                                                                        onClick={() => {
+                                                                            if (canDelete(MODULE)) setUsuarioEliminar(usuario);
+                                                                            else notify("No tienes permisos para eliminar este usuario.", "error");
+                                                                        }}
                                                                         sx={{
                                                                             color: "#ef4444",
                                                                             backgroundColor: "rgba(239,68,68,0.08)"
@@ -506,15 +559,17 @@ export default function Usuarios() {
                                                                 <DeleteIcon fontSize="small" />
                                                             </IconButton>
                                                         </span>
-                                                    </Tooltip>
-                                                </Box>
-                                            </TableCell>
+                                                            </Tooltip>
+                                                        )}
+                                                    </Box>
+                                                </TableCell>
+                                            )}
                                         </TableRow>
                                     ))}
 
                                     {usuarios.length === 0 && (
                                         <TableRow>
-                                            <TableCell colSpan={6} align="center"
+                                            <TableCell colSpan={columnasVisibles.length} align="center"
                                                        sx={{ py: 6, color: "#94a3b8" }}
                                             >
                                                 No hay usuarios registrados.
@@ -534,7 +589,7 @@ export default function Usuarios() {
             {/* MODAL CREAR / EDITAR */}
 
             <Dialog
-                open={openModal}
+                open={openModal && (isEditing ? puedeEditar : puedeCrear)}
                 onClose={handleCerrarModal}
                 fullWidth
                 fullScreen={isMobile}
@@ -722,7 +777,7 @@ export default function Usuarios() {
             {/* CONFIRMACIÓN DE ELIMINACIÓN */}
 
             <Dialog
-                open={Boolean(usuarioEliminar)}
+                open={Boolean(usuarioEliminar) && puedeEliminar}
                 onClose={handleCerrarEliminar}
                 fullWidth
                 maxWidth="xs"

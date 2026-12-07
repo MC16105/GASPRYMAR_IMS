@@ -15,22 +15,23 @@ import {
     IconButton,
     CircularProgress,
     Alert,
-    Snackbar,
     Dialog,
     DialogTitle,
     DialogContent,
-    DialogContentText,
     DialogActions,
+    DialogContentText,
     TextField,
     Tooltip,
-    useMediaQuery,
-    useTheme
+    useMediaQuery
 } from "@mui/material";
+
+import { useTheme } from "@mui/material/styles";
 
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
+import RefreshIcon from "@mui/icons-material/Refresh";
 
 import {
     listarProveedor,
@@ -39,7 +40,23 @@ import {
     eliminarProveedor
 } from "../services/proveedorService";
 
-const logoGreen = "#1E5631";
+import { useNotification } from "../contexts/NotificationContext";
+import { LOGO_GREEN } from "../layouts/layoutConfig";
+import { canCreate, canUpdate, canDelete } from "../utils/permissions";
+
+const MODULE = "proveedores";
+const ACCENT = LOGO_GREEN;
+const TINT = "#dcfce7";
+
+
+const obtenerMensajeError = (err, mensajeDefault) => {
+    const data = err.response?.data;
+    if (typeof data?.message === "string" && data.message.trim()) return data.message;
+    if (typeof data?.mensaje === "string" && data.mensaje.trim()) return data.mensaje;
+    return mensajeDefault;
+};
+
+// Estado inicial del formulario
 
 const initialState = {
     nombreRazonSocial: "",
@@ -49,6 +66,9 @@ const initialState = {
     telefono: "",
     correo: ""
 };
+
+
+// Configuración de los campos
 
 const campos = [
     {
@@ -83,285 +103,340 @@ const campos = [
     }
 ];
 
-const buttonStyle = {
-    fontWeight: 600,
-    color: logoGreen,
-    borderColor: logoGreen,
-    backgroundColor: "#ffffff",
-    borderRadius: "10px",
-    px: 3,
-    py: 1,
-    textTransform: "none",
-    boxShadow: "none",
-    "&:hover": {
-        backgroundColor: "rgba(30, 86, 49, 0.08)",
-        borderColor: logoGreen
-    }
-};
 
-const obtenerMensajeError = (err, mensajeDefault) => {
-    const data = err.response?.data;
+// Configuración de las columnas
 
-    if (typeof data?.message === "string" && data.message.trim()) {
-        return data.message;
-    }
+const columnas = [
+    "ID",
+    "Nombre / Razón Social",
+    "DUI / NIT",
+    "NRC",
+    "Dirección",
+    "Teléfono",
+    "Correo",
+    "Acciones"
+];
 
-    if (typeof data?.mensaje === "string" && data.mensaje.trim()) {
-        return data.mensaje;
-    }
-
-    return mensajeDefault;
-};
 
 export default function Proveedores() {
 
+    // Configuración general
+
+    const notify = useNotification();
+    const puedeCrear = canCreate(MODULE);
+    const puedeEditar = canUpdate(MODULE);
+    const puedeEliminar = canDelete(MODULE);
+    const mostrarAcciones = puedeEditar || puedeEliminar;
+    const columnasVisibles = columnas.filter(c => c !== "Acciones" || mostrarAcciones);
+
     const theme = useTheme();
-    const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+
+    const isMobile = useMediaQuery(
+        theme.breakpoints.down("sm")
+    );
+
+    // Estados de la tabla
 
     const [proveedores, setProveedores] = useState([]);
     const [cargando, setCargando] = useState(true);
-    const [guardando, setGuardando] = useState(false);
-    const [eliminando, setEliminando] = useState(false);
-
-    const [openModal, setOpenModal] = useState(false);
-    const [proveedorActual, setProveedorActual] = useState(initialState);
-    const [isEditing, setIsEditing] = useState(false);
-
-    const [openEliminar, setOpenEliminar] = useState(false);
-    const [proveedorEliminar, setProveedorEliminar] = useState(null);
-
-    const [notificacion, setNotificacion] = useState({
-        open: false,
-        mensaje: "",
-        severity: "success"
-    });
-
-    const mostrarNotificacion = (mensaje, severity = "success") => {
-        setNotificacion({
-            open: true,
-            mensaje,
-            severity
-        });
-    };
-
-    const cerrarNotificacion = (event, reason) => {
-        if (reason === "clickaway") return;
-
-        setNotificacion((prev) => ({
-            ...prev,
-            open: false
-        }));
-    };
+    const [error, setError] = useState("");
 
     const pagination = usePagination(proveedores, 10);
+
+    // Estados del formulario
+
+    const [openModal, setOpenModal] = useState(false);
+
+    const [proveedorActual, setProveedorActual] =
+        useState({ ...initialState });
+
+    const [isEditing, setIsEditing] = useState(false);
+
+    const [guardando, setGuardando] = useState(false);
+
+
+    // Estados de eliminación
+
+    const [proveedorEliminar, setProveedorEliminar] =
+        useState(null);
+
+    const [eliminando, setEliminando] = useState(false);
+
+
+    // Carga inicial
 
     useEffect(() => {
         cargarProveedores();
     }, []);
 
+
     // Listar proveedores
+
     const cargarProveedores = async () => {
+
         try {
+
             setCargando(true);
+            setError("");
 
             const respuesta = await listarProveedor();
 
             setProveedores(respuesta.data);
-
             return true;
 
         } catch (err) {
-            console.error(err);
 
-            mostrarNotificacion(
-                obtenerMensajeError(
-                    err,
-                    "No se pudieron cargar los proveedores."
-                ),
-                "error"
+            console.error(
+                "Error cargando proveedores:",
+                err
             );
 
+            setError(
+                obtenerMensajeError(err, "No se pudieron cargar los proveedores.")
+            );
             return false;
 
         } finally {
+
             setCargando(false);
         }
     };
 
+
     // Abrir formulario de creación
+
     const handleAbrirCrear = () => {
+        if (!canCreate(MODULE)) return;
+
         setProveedorActual({ ...initialState });
+
         setIsEditing(false);
+
         setOpenModal(true);
     };
+
 
     // Abrir formulario de edición
+
     const handleAbrirEditar = (proveedor) => {
+        if (!canUpdate(MODULE)) return;
+
         setProveedorActual({ ...proveedor });
+
         setIsEditing(true);
+
         setOpenModal(true);
     };
 
+
     // Cerrar formulario
+
     const handleCerrarModal = () => {
-        if (guardando) return;
 
         setOpenModal(false);
+
         setProveedorActual({ ...initialState });
+
+        setIsEditing(false);
     };
 
-    // Actualizar campos
+
+    // Actualizar campos del formulario
+
     const handleChange = (e) => {
+
         const { name, value } = e.target;
 
-        setProveedorActual((prev) => ({
-            ...prev,
+        setProveedorActual((previous) => ({
+            ...previous,
             [name]: value
         }));
     };
 
+
     // Crear o actualizar proveedor
+
     const handleSubmit = async (e) => {
+
         e.preventDefault();
 
-        if (guardando) return;
+        if (guardando || !(isEditing ? canUpdate(MODULE) : canCreate(MODULE))) return;
+
+        setGuardando(true);
 
         try {
-            setGuardando(true);
 
             if (isEditing) {
+
                 await actualizarProveedor(
                     proveedorActual.id,
                     proveedorActual
                 );
+
+                notify(
+                    "Proveedor actualizado correctamente.",
+                    "success"
+                );
+
             } else {
+
                 await crearProveedor(proveedorActual);
+
+                notify(
+                    "Proveedor registrado correctamente.",
+                    "success"
+                );
             }
 
-            setOpenModal(false);
-            setProveedorActual({ ...initialState });
+            handleCerrarModal();
 
-            const actualizado = await cargarProveedores();
-
-            if (actualizado) {
-                mostrarNotificacion(
-                    isEditing
-                        ? "Proveedor actualizado correctamente."
-                        : "Proveedor registrado correctamente."
-                );
-            } else {
-                mostrarNotificacion(
-                    "Proveedor guardado, pero no se pudo actualizar el listado.",
-                    "warning"
-                );
+            if (!(await cargarProveedores())) {
+                notify("Operación realizada, pero no se pudo actualizar el listado.", "warning");
             }
 
         } catch (err) {
-            console.error(err);
 
-            mostrarNotificacion(
-                obtenerMensajeError(
-                    err,
-                    "No se pudo guardar el proveedor."
-                ),
+            console.error(
+                "Error guardando proveedor:",
+                err
+            );
+
+            notify(
+                obtenerMensajeError(err, "No se pudo guardar el proveedor."),
                 "error"
             );
 
         } finally {
+
             setGuardando(false);
         }
     };
 
+
     // Abrir confirmación de eliminación
+
     const handleAbrirEliminar = (proveedor) => {
+        if (!canDelete(MODULE)) return;
+
         setProveedorEliminar(proveedor);
-        setOpenEliminar(true);
     };
 
-    // Cerrar confirmación
+
+    // Cerrar confirmación de eliminación
+
     const handleCerrarEliminar = () => {
+
         if (eliminando) return;
 
-        setOpenEliminar(false);
         setProveedorEliminar(null);
     };
 
+
     // Eliminar proveedor
+
     const handleEliminar = async () => {
-        if (!proveedorEliminar || eliminando) return;
+
+        if (!proveedorEliminar || eliminando || !canDelete(MODULE)) return;
+
+        setEliminando(true);
 
         try {
-            setEliminando(true);
 
-            await eliminarProveedor(proveedorEliminar.id);
+            await eliminarProveedor(
+                proveedorEliminar.id
+            );
 
-            setOpenEliminar(false);
+            notify(
+                "Proveedor eliminado correctamente.",
+                "success"
+            );
+
             setProveedorEliminar(null);
 
-            const actualizado = await cargarProveedores();
-
-            if (actualizado) {
-                mostrarNotificacion(
-                    "Proveedor eliminado correctamente."
-                );
-            } else {
-                mostrarNotificacion(
-                    "Proveedor eliminado, pero no se pudo actualizar el listado.",
-                    "warning"
-                );
+            if (!(await cargarProveedores())) {
+                notify("Operación realizada, pero no se pudo actualizar el listado.", "warning");
             }
 
         } catch (err) {
-            console.error(err);
 
-            mostrarNotificacion(
-                obtenerMensajeError(
-                    err,
-                    "No se pudo eliminar el proveedor."
-                ),
+            console.error(
+                "Error eliminando proveedor:",
+                err
+            );
+
+            notify(
+                obtenerMensajeError(err, "No se pudo eliminar el proveedor."),
                 "error"
             );
 
         } finally {
+
             setEliminando(false);
         }
     };
 
-    return (
-        <Box sx={{ p: { xs: 0, sm: 1 }, minWidth: 0 }}>
 
-            {/* CABECERA RESPONSIVE */}
+    return (
+
+        <Box
+            sx={{
+                p: { xs: 0, sm: 1 },
+                minWidth: 0
+            }}
+        >
+
+            {/* =========================
+                CABECERA
+            ========================= */}
+
             <Box
                 sx={{
                     display: "flex",
+
                     flexDirection: {
                         xs: "column",
                         sm: "row"
                     },
+
                     justifyContent: "space-between",
+
                     alignItems: {
                         xs: "stretch",
                         sm: "center"
                     },
+
                     gap: 2,
-                    mb: { xs: 2, md: 4 },
-                    backgroundColor: "#ffffff",
+
+                    mb: { xs: 2.5, md: 4 },
+
+                    background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
+
                     p: { xs: 2, md: 3 },
+
                     borderRadius: 4,
-                    boxShadow: "0px 2px 4px rgba(0,0,0,0.02)",
-                    border: "1px solid #f1f5f9"
+
+                    boxShadow:
+                        "0px 2px 4px rgba(0,0,0,0.02)",
+
+                    border: "1px solid #1e5631"
                 }}
             >
+
                 <Box sx={{ minWidth: 0 }}>
+
                     <Typography
+                        component="h1"
                         variant="h5"
                         sx={{
                             fontWeight: 800,
-                            color: "#1e293b",
+
+                            color: "#ffffff",
+
                             letterSpacing: "-0.5px",
+
                             fontSize: {
                                 xs: "1.25rem",
-                                md: "1.5rem"
+                                sm: "1.5rem"
                             }
                         }}
                     >
@@ -371,347 +446,810 @@ export default function Proveedores() {
                     <Typography
                         variant="body2"
                         sx={{
-                            color: "#64748b",
-                            mt: 0.5
+                            color: "#dcfce7",
+                            mt: 0.5,
+
+                            fontSize: {
+                                xs: "0.8rem",
+                                sm: "0.875rem"
+                            }
                         }}
                     >
                         Gestión y control de proveedores de GASPRYMAR
                     </Typography>
+
                 </Box>
 
-                <Button
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={handleAbrirCrear}
-                    disabled={guardando || eliminando}
-                    sx={{
-                        ...buttonStyle,
-                        width: {
-                            xs: "100%",
-                            sm: "auto"
-                        },
-                        flexShrink: 0
-                    }}
-                >
-                    Nuevo Proveedor
-                </Button>
+
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
+
+                        startIcon={<AddIcon />}
+
+                        onClick={handleAbrirCrear}
+
+                        sx={{
+                            width: {
+                                xs: "100%",
+                                sm: "auto"
+                            },
+
+                            flexShrink: 0,
+
+                            fontWeight: 600,
+
+                            color: ACCENT,
+
+                            borderColor: ACCENT,
+
+                            backgroundColor: "#ffffff",
+
+                            borderRadius: "10px",
+
+                            px: 3,
+                            py: 1,
+
+                            textTransform: "none",
+
+                            boxShadow: "none",
+
+                            "&:hover": {
+
+                                backgroundColor:
+                                TINT,
+
+                                borderColor: ACCENT
+                            }
+                        }}
+                    >
+                        Nuevo Proveedor
+                    </Button>
+                )}
+
             </Box>
 
-            {/* TABLA RESPONSIVE */}
+
+            {/* =========================
+                ERROR DE CARGA
+            ========================= */}
+
+            {error && (
+
+                <Alert
+                    severity="error"
+
+                    sx={{
+                        mb: 3,
+                        borderRadius: 2
+                    }}
+                >
+
+                    {error}
+
+                    <Box sx={{ mt: 1 }}>
+
+                        <Button
+                            size="small"
+
+                            color="inherit"
+
+                            startIcon={<RefreshIcon />}
+
+                            onClick={cargarProveedores}
+
+                            disabled={cargando}
+                        >
+                            Reintentar
+                        </Button>
+
+                    </Box>
+
+                </Alert>
+
+            )}
+
+
+            {/* =========================
+                TABLA DE CLIENTES
+            ========================= */}
+
             <Paper
                 elevation={0}
+
                 sx={{
                     width: "100%",
                     minWidth: 0,
+
                     borderRadius: 4,
+
                     overflow: "hidden",
+
                     border: "1px solid #e2e8f0",
-                    boxShadow: "0px 4px 20px rgba(0,0,0,0.03)"
+
+                    boxShadow:
+                        "0px 4px 20px rgba(0,0,0,0.03)"
                 }}
             >
+
+                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, flexWrap: "wrap", p: 2, borderBottom: `1px solid ${TINT}` }}>
+                    <Typography sx={{ fontWeight: 800, color: ACCENT }}>Proveedores registrados</Typography>
+                    {!cargando && !error && <Typography sx={{ bgcolor: TINT, color: ACCENT, px: 1.5, py: 0.5, borderRadius: 2, fontWeight: 700 }}>{proveedores.length} registros</Typography>}
+                </Box>
                 {cargando ? (
+
                     <Box
                         sx={{
                             display: "flex",
+
                             justifyContent: "center",
+
+                            alignItems: "center",
+
                             p: 6
                         }}
                     >
-                        <CircularProgress sx={{ color: logoGreen }} />
-                    </Box>
-                ) : (
-                    <TableContainer
-                        sx={{
-                            width: "100%",
-                            overflowX: "auto"
-                        }}
-                    >
-                        <Table
-                            aria-label="Directorio de proveedores"
+
+                        <CircularProgress
+                            aria-label="Cargando proveedores"
+
                             sx={{
-                                minWidth: 900,
-                                "& .MuiTableCell-head": {
-                                    fontWeight: 700,
-                                    color: "#475569",
-                                    whiteSpace: "nowrap",
-                                    py: 2
-                                },
-                                "& .MuiTableCell-body": {
-                                    color: "#334155"
-                                }
+                                color: LOGO_GREEN
                             }}
-                        >
-                            <TableHead
+                        />
+
+                    </Box>
+
+                ) : !error ? (
+
+                    <>
+
+                        {/* Información para móviles */}
+
+                        {isMobile && (
+
+                            <Box
                                 sx={{
-                                    backgroundColor: "#f8fafc"
+                                    px: 2,
+                                    py: 1,
+
+                                    backgroundColor: TINT,
+
+                                    borderBottom:
+                                        "1px solid #e2e8f0"
                                 }}
                             >
-                                <TableRow>
-                                    <TableCell>ID</TableCell>
-                                    <TableCell>Nombre / Razón Social</TableCell>
-                                    <TableCell>DUI / NIT</TableCell>
-                                    <TableCell>NRC</TableCell>
-                                    <TableCell>Dirección</TableCell>
-                                    <TableCell>Teléfono</TableCell>
-                                    <TableCell>Correo</TableCell>
-                                    <TableCell align="center">
-                                        Acciones
-                                    </TableCell>
-                                </TableRow>
-                            </TableHead>
 
-                            <TableBody>
-                                {pagination.registrosPaginados.map((proveedor, index) => (
-                                    <TableRow
-                                        key={proveedor.id}
-                                        sx={{
-                                            backgroundColor:
-                                                index % 2 === 0
-                                                    ? "#ffffff"
-                                                    : "#fcfdff",
-                                            "&:hover": {
-                                                backgroundColor: "#f1f5f9"
-                                            },
-                                            transition:
-                                                "background-color 0.2s"
-                                        }}
-                                    >
-                                        <TableCell
-                                            sx={{
-                                                fontWeight: 500
-                                            }}
-                                        >
-                                            #{proveedor.id}
-                                        </TableCell>
+                                <Typography
+                                    variant="caption"
 
-                                        <TableCell
-                                            sx={{
-                                                fontWeight: 600
-                                            }}
-                                        >
-                                            {proveedor.nombreRazonSocial}
-                                        </TableCell>
+                                    sx={{
+                                        color: "#64748b"
+                                    }}
+                                >
+                                    Deslice horizontalmente
+                                    para ver todos los datos.
+                                </Typography>
 
-                                        <TableCell>
-                                            {proveedor.duiNit}
-                                        </TableCell>
+                            </Box>
 
-                                        <TableCell>
-                                            {proveedor.nrc || "N/D"}
-                                        </TableCell>
+                        )}
 
-                                        <TableCell>
-                                            {proveedor.direccion || "N/D"}
-                                        </TableCell>
 
-                                        <TableCell>
-                                            {proveedor.telefono || "N/D"}
-                                        </TableCell>
+                        <TableContainer
+                            sx={{
+                                width: "100%",
+                                maxWidth: "100%",
 
-                                        <TableCell>
-                                            {proveedor.correo || "N/D"}
-                                        </TableCell>
+                                overflowX: "auto"
+                            }}
+                        >
 
-                                        <TableCell
-                                            align="center"
-                                            sx={{
-                                                whiteSpace: "nowrap"
-                                            }}
-                                        >
-                                            <Tooltip title="Editar">
-                                                <IconButton
-                                                    aria-label="Editar proveedor"
-                                                    size="small"
-                                                    onClick={() =>
-                                                        handleAbrirEditar(proveedor)
-                                                    }
-                                                    sx={{
-                                                        color: "#3b82f6",
-                                                        backgroundColor:
-                                                            "rgba(59,130,246,0.08)",
-                                                        mr: 1,
-                                                        "&:hover": {
-                                                            backgroundColor:
-                                                                "rgba(59,130,246,0.15)"
-                                                        }
-                                                    }}
-                                                >
-                                                    <EditIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
+                            <Table
+                                aria-label="Directorio de proveedores"
 
-                                            <Tooltip title="Eliminar">
-                                                <IconButton
-                                                    aria-label="Eliminar proveedor"
-                                                    size="small"
-                                                    onClick={() =>
-                                                        handleAbrirEliminar(proveedor)
-                                                    }
-                                                    sx={{
-                                                        color: "#ef4444",
-                                                        backgroundColor:
-                                                            "rgba(239,68,68,0.08)",
-                                                        "&:hover": {
-                                                            backgroundColor:
-                                                                "rgba(239,68,68,0.15)"
-                                                        }
-                                                    }}
-                                                >
-                                                    <DeleteIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
+                                size={
+                                    isMobile
+                                        ? "small"
+                                        : "medium"
+                                }
 
-                                {proveedores.length === 0 && (
+                                sx={{
+                                    minWidth: 850
+                                }}
+                            >
+
+                                {/* Encabezados */}
+
+                                <TableHead
+                                    sx={{
+                                        backgroundColor: TINT
+                                    }}
+                                >
+
                                     <TableRow>
-                                        <TableCell
-                                            colSpan={8}
-                                            align="center"
+
+                                        {columnasVisibles.map((columna) => (
+
+                                            <TableCell
+                                                key={columna}
+
+                                                align={
+                                                    columna === "Acciones"
+                                                        ? "center"
+                                                        : "left"
+                                                }
+
+                                                sx={{
+                                                    fontWeight: 700,
+
+                                                    color: "#14532d",
+
+                                                    py: 2,
+
+                                                    whiteSpace: "nowrap"
+                                                }}
+                                            >
+                                                {columna}
+                                            </TableCell>
+
+                                        ))}
+
+                                    </TableRow>
+
+                                </TableHead>
+
+
+                                {/* Registros */}
+
+                                <TableBody>
+
+                                    {pagination.registrosPaginados.map((proveedor, index) => (
+
+                                        <TableRow
+                                            key={proveedor.id}
+
                                             sx={{
-                                                py: 6,
-                                                color: "#94a3b8"
+                                                backgroundColor:
+                                                    index % 2 === 0
+                                                        ? "#ffffff"
+                                                        : "#f0fdf4",
+
+                                                "&:hover": {
+                                                    backgroundColor:
+                                                        "#dcfce7"
+                                                },
+
+                                                transition:
+                                                    "background-color 0.2s"
                                             }}
                                         >
-                                            No hay proveedores registrados.
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </TableContainer>
-                )}
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#64748b",
+                                                    fontWeight: 500
+                                                }}
+                                            >
+                                                #{proveedor.id}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#1e293b",
+
+                                                    fontWeight: 600,
+
+                                                    minWidth: 150
+                                                }}
+                                            >
+                                                {proveedor.nombreRazonSocial}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#334155",
+
+                                                    whiteSpace: "nowrap"
+                                                }}
+                                            >
+                                                {proveedor.duiNit || "N/D"}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#334155",
+
+                                                    whiteSpace: "nowrap"
+                                                }}
+                                            >
+                                                {proveedor.nrc || "N/D"}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#334155",
+
+                                                    minWidth: 150
+                                                }}
+                                            >
+                                                {proveedor.direccion || "N/D"}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#334155",
+
+                                                    whiteSpace: "nowrap"
+                                                }}
+                                            >
+                                                {proveedor.telefono || "N/D"}
+                                            </TableCell>
+
+
+                                            <TableCell
+                                                sx={{
+                                                    color: "#334155"
+                                                }}
+                                            >
+                                                {proveedor.correo || "N/D"}
+                                            </TableCell>
+
+
+                                            {/* Acciones */}
+
+                                            {mostrarAcciones && (
+                                                <TableCell align="center">
+
+                                                    <Box
+                                                        sx={{
+                                                            display: "flex",
+
+                                                            justifyContent: "center",
+
+                                                            gap: 1
+                                                        }}
+                                                    >
+
+                                                        {puedeEditar && (
+                                                            <Tooltip title="Editar">
+
+                                                                <IconButton
+                                                                    size="small"
+
+                                                                    aria-label={
+                                                                        `Editar ${proveedor.nombreRazonSocial}`
+                                                                    }
+
+                                                                    onClick={() =>
+                                                                        handleAbrirEditar(
+                                                                            proveedor
+                                                                        )
+                                                                    }
+
+                                                                    sx={{
+                                                                        color: "#3b82f6",
+
+                                                                        backgroundColor:
+                                                                            "rgba(59,130,246,0.08)",
+
+                                                                        "&:hover": {
+                                                                            backgroundColor:
+                                                                                "rgba(59,130,246,0.15)"
+                                                                        }
+                                                                    }}
+                                                                >
+
+                                                                    <EditIcon
+                                                                        fontSize="small"
+                                                                    />
+
+                                                                </IconButton>
+
+                                                            </Tooltip>
+                                                        )}
+
+
+                                                        {puedeEliminar && (
+                                                            <Tooltip title="Eliminar">
+
+                                                                <IconButton
+                                                                    size="small"
+
+                                                                    aria-label={
+                                                                        `Eliminar ${proveedor.nombreRazonSocial}`
+                                                                    }
+
+                                                                    onClick={() =>
+                                                                        handleAbrirEliminar(
+                                                                            proveedor
+                                                                        )
+                                                                    }
+
+                                                                    sx={{
+                                                                        color: "#ef4444",
+
+                                                                        backgroundColor:
+                                                                            "rgba(239,68,68,0.08)",
+
+                                                                        "&:hover": {
+                                                                            backgroundColor:
+                                                                                "rgba(239,68,68,0.15)"
+                                                                        }
+                                                                    }}
+                                                                >
+
+                                                                    <DeleteIcon
+                                                                        fontSize="small"
+                                                                    />
+
+                                                                </IconButton>
+
+                                                            </Tooltip>
+                                                        )}
+
+                                                    </Box>
+
+                                                </TableCell>
+                                            )}
+
+                                        </TableRow>
+
+                                    ))}
+
+
+                                    {/* Tabla vacía */}
+
+                                    {proveedores.length === 0 && (
+
+                                        <TableRow>
+
+                                            <TableCell
+                                                colSpan={columnasVisibles.length}
+
+                                                align="center"
+
+                                                sx={{
+                                                    py: 6,
+
+                                                    color: "#94a3b8"
+                                                }}
+                                            >
+                                                No hay proveedores registrados
+                                                en este momento.
+                                            </TableCell>
+
+                                        </TableRow>
+
+                                    )}
+
+                                </TableBody>
+
+                            </Table>
+
+                        </TableContainer>
+
+                        <Box sx={{ "& .MuiPaginationItem-root.Mui-selected": { bgcolor: ACCENT, color: "#fff", "&:hover": { bgcolor: "#14532d" } } }}>
+                            <TablePagination pagination={pagination} />
+                        </Box>
+
+
+                    </>
+
+                ) : null}
+
             </Paper>
 
-            <TablePagination pagination={pagination} />
 
-            {/* FORMULARIO RESPONSIVE */}
+            {/* =========================
+                FORMULARIO DE CLIENTES
+            ========================= */}
+
             <Dialog
-                open={openModal}
-                onClose={handleCerrarModal}
+                open={openModal && (isEditing ? puedeEditar : puedeCrear)}
+
+                onClose={() => {
+
+                    if (!guardando) {
+                        handleCerrarModal();
+                    }
+
+                }}
+
                 fullWidth
+
                 fullScreen={isMobile}
+
                 maxWidth="sm"
+
+                scroll="paper"
+
                 disableEscapeKeyDown={guardando}
+
+                aria-labelledby="proveedor-dialog-title"
+
                 slotProps={{
                     paper: {
                         sx: {
                             borderRadius: {
                                 xs: 0,
                                 sm: 4
+                            },
+
+                            p: {
+                                xs: 0,
+                                sm: 1
                             }
                         }
                     }
                 }}
             >
+
                 <Box
                     component="form"
+
                     onSubmit={handleSubmit}
+
                     sx={{
                         display: "flex",
+
                         flexDirection: "column",
-                        minHeight: 0,
-                        flex: 1
+
+                        flex: 1,
+
+                        minHeight: 0
                     }}
                 >
+
+                    {/* Título */}
+
                     <DialogTitle
+                        id="proveedor-dialog-title"
+
                         sx={{
                             display: "flex",
+
                             alignItems: "center",
+
                             gap: 1.5,
-                            py: 3,
-                            fontWeight: 700,
-                            color: "#1e293b"
+
+                            px: { xs: 2, sm: 3 },
+
+                            pt: 2.5,
+                            pb: 2,
+
+                            borderBottom:
+                                "1px solid #e2e8f0"
                         }}
                     >
+
                         <PersonAddAlt1Icon
-                            sx={{ color: logoGreen }}
+                            sx={{
+                                color: ACCENT,
+
+                                flexShrink: 0
+                            }}
                         />
 
-                        {isEditing
-                            ? "Editar Proveedor"
-                            : "Registrar Nuevo Proveedor"}
+                        <Typography
+                            component="span"
+
+                            variant="h6"
+
+                            sx={{
+                                fontWeight: 700,
+
+                                color: "#1e293b",
+
+                                fontSize: {
+                                    xs: "1.1rem",
+                                    sm: "1.25rem"
+                                }
+                            }}
+                        >
+
+                            {isEditing
+                                ? "Editar Información del Proveedor"
+                                : "Registrar Nuevo Proveedor"
+                            }
+
+                        </Typography>
+
                     </DialogTitle>
 
-                    <DialogContent dividers>
+
+                    {/* Campos */}
+
+                    <DialogContent
+                        sx={{
+                            px: { xs: 2, sm: 3 },
+
+                            py: 2,
+
+                            flex: 1,
+
+                            overflowY: "auto"
+                        }}
+                    >
+
                         <Box
                             sx={{
                                 display: "flex",
+
                                 flexDirection: "column",
+
                                 gap: 2.5,
+
                                 pt: 1
                             }}
                         >
+
                             {campos.map((campo) => (
+
                                 <TextField
                                     key={campo.name}
+
                                     name={campo.name}
+
                                     label={campo.label}
+
                                     type={campo.type || "text"}
+
                                     required={campo.required || false}
+
                                     fullWidth
+
                                     disabled={guardando}
+
                                     value={
                                         proveedorActual[campo.name] ?? ""
                                     }
+
                                     onChange={handleChange}
+
                                     sx={{
                                         "& .MuiOutlinedInput-root": {
                                             borderRadius: "10px"
                                         }
                                     }}
                                 />
+
                             ))}
+
                         </Box>
+
                     </DialogContent>
+
+
+                    {/* Botones */}
 
                     <DialogActions
                         sx={{
-                            p: 3,
-                            gap: 1
+                            px: { xs: 2, sm: 3 },
+
+                            py: 2,
+
+                            gap: 1,
+
+                            borderTop:
+                                "1px solid #e2e8f0"
                         }}
                     >
+
                         <Button
                             onClick={handleCerrarModal}
+
                             disabled={guardando}
+
                             sx={{
+                                flex: {
+                                    xs: 1,
+                                    sm: "initial"
+                                },
+
                                 color: "#64748b",
+
                                 textTransform: "none",
+
                                 fontWeight: 600
                             }}
                         >
                             Cancelar
                         </Button>
 
+
                         <Button
                             type="submit"
+
                             variant="outlined"
+
                             disabled={guardando}
-                            sx={buttonStyle}
+
+                            sx={{
+                                flex: {
+                                    xs: 1,
+                                    sm: "initial"
+                                },
+
+                                minWidth: 110,
+
+                                fontWeight: 600,
+
+                                color: LOGO_GREEN,
+
+                                borderColor: LOGO_GREEN,
+
+                                backgroundColor: "#ffffff",
+
+                                borderRadius: "10px",
+
+                                px: 3,
+
+                                textTransform: "none",
+
+                                "&:hover": {
+
+                                    backgroundColor:
+                                        "rgba(30,86,49,0.08)",
+
+                                    borderColor: LOGO_GREEN
+                                }
+                            }}
                         >
+
                             {guardando ? (
+
                                 <CircularProgress
                                     size={22}
-                                    sx={{ color: logoGreen }}
+
+                                    aria-label="Guardando proveedor"
+
+                                    sx={{
+                                        color: LOGO_GREEN
+                                    }}
                                 />
-                            ) : isEditing ? (
-                                "Actualizar"
+
                             ) : (
-                                "Guardar"
+
+                                isEditing
+                                    ? "Actualizar"
+                                    : "Guardar"
+
                             )}
+
                         </Button>
+
                     </DialogActions>
+
                 </Box>
+
             </Dialog>
 
-            {/* CONFIRMACIÓN DE ELIMINACIÓN */}
+
+            {/* =========================
+                CONFIRMAR ELIMINACIÓN
+            ========================= */}
+
             <Dialog
-                open={openEliminar}
+                open={Boolean(proveedorEliminar) && puedeEliminar}
+
                 onClose={handleCerrarEliminar}
+
                 fullWidth
+
                 maxWidth="xs"
+
                 disableEscapeKeyDown={eliminando}
+
+                aria-labelledby="eliminar-proveedor-title"
+
+                aria-describedby="eliminar-proveedor-description"
+
                 slotProps={{
                     paper: {
                         sx: {
@@ -720,98 +1258,136 @@ export default function Proveedores() {
                     }
                 }}
             >
+
                 <DialogTitle
+                    id="eliminar-proveedor-title"
+
                     sx={{
-                        fontWeight: 700,
                         display: "flex",
+
                         alignItems: "center",
-                        gap: 1.5
+
+                        gap: 1.5,
+
+                        fontWeight: 700,
+
+                        color: "#1e293b"
                     }}
                 >
-                    <DeleteIcon color="error" />
+
+                    <DeleteIcon
+                        sx={{
+                            color: "#ef4444"
+                        }}
+                    />
+
                     Eliminar Proveedor
+
                 </DialogTitle>
 
+
                 <DialogContent>
-                    <DialogContentText>
+
+                    <DialogContentText
+                        id="eliminar-proveedor-description"
+
+                        sx={{
+                            color: "#64748b"
+                        }}
+                    >
+
                         ¿Deseas eliminar al proveedor{" "}
+
                         <strong>
                             {proveedorEliminar?.nombreRazonSocial}
                         </strong>
+
                         ?
+
                     </DialogContentText>
 
                     <Alert
                         severity="warning"
+
                         sx={{
                             mt: 2,
+
                             borderRadius: 2
                         }}
                     >
-                        El proveedor dejará de aparecer en el
-                        listado de registros activos.
+                        El proveedor dejará de aparecer
+                        en el directorio activo.
                     </Alert>
+
                 </DialogContent>
 
-                <DialogActions sx={{ p: 3 }}>
+
+                <DialogActions
+                    sx={{
+                        px: 3,
+                        pb: 3
+                    }}
+                >
+
                     <Button
                         onClick={handleCerrarEliminar}
+
                         disabled={eliminando}
+
                         sx={{
                             color: "#64748b",
+
                             textTransform: "none"
                         }}
                     >
                         Cancelar
                     </Button>
 
+
                     <Button
                         variant="contained"
+
                         color="error"
+
                         onClick={handleEliminar}
+
                         disabled={eliminando}
+
                         sx={{
+                            minWidth: 100,
+
                             borderRadius: "10px",
-                            textTransform: "none"
+
+                            textTransform: "none",
+
+                            fontWeight: 600,
+
+                            boxShadow: "none"
                         }}
                     >
+
                         {eliminando ? (
-                            <CircularProgress size={22} />
+
+                            <CircularProgress
+                                size={22}
+
+                                color="inherit"
+
+                                aria-label="Eliminando proveedor"
+                            />
+
                         ) : (
+
                             "Eliminar"
+
                         )}
+
                     </Button>
+
                 </DialogActions>
+
             </Dialog>
 
-            {/* NOTIFICACIONES MUI */}
-            <Snackbar
-                open={notificacion.open}
-                autoHideDuration={5000}
-                onClose={cerrarNotificacion}
-                anchorOrigin={{
-                    vertical: "top",
-                    horizontal: "right"
-                }}
-                sx={{
-                    zIndex: (theme) => theme.zIndex.snackbar,
-                    mt: { xs: 1, sm: 8 }
-                }}
-            >
-                <Alert
-                    onClose={cerrarNotificacion}
-                    severity={notificacion.severity}
-                    variant="filled"
-                    elevation={6}
-                    sx={{
-                        width: "100%",
-                        borderRadius: 3,
-                        fontWeight: 500
-                    }}
-                >
-                    {notificacion.mensaje}
-                </Alert>
-            </Snackbar>
         </Box>
     );
 }

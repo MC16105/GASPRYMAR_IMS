@@ -43,6 +43,9 @@ import {
 
 import { useNotification } from "../contexts/NotificationContext";
 import { LOGO_GREEN } from "../layouts/layoutConfig";
+import { canCreate, canUpdate, canDelete } from "../utils/permissions";
+
+const MODULE = "productos";
 
 
 // ESTADO INICIAL
@@ -229,6 +232,11 @@ const obtenerEstadoStock = (stockActual) => {
 export default function Productos() {
 
     const notify = useNotification();
+    const puedeCrear = canCreate(MODULE);
+    const puedeEditar = canUpdate(MODULE);
+    const puedeEliminar = canDelete(MODULE);
+    const mostrarAcciones = puedeEditar || puedeEliminar;
+    const columnasVisibles = columnas.filter(c => c.label !== "Acciones" || mostrarAcciones);
 
     const theme = useTheme();
 
@@ -312,6 +320,7 @@ export default function Productos() {
     // ABRIR FORMULARIO DE CREACIÓN
 
     const handleAbrirCrear = () => {
+        if (operando || !canCreate(MODULE)) return;
 
         setProductoActual({ ...initialState });
 
@@ -324,6 +333,7 @@ export default function Productos() {
     // ABRIR FORMULARIO DE EDICIÓN
 
     const handleAbrirEditar = (producto) => {
+        if (operando || !canUpdate(MODULE)) return;
 
         setProductoActual({ ...producto });
 
@@ -366,7 +376,7 @@ export default function Productos() {
 
         e.preventDefault();
 
-        if (operando) return;
+        if (operando || !(isEditing ? canUpdate(MODULE) : canCreate(MODULE))) return;
 
         const nombre =
             String(productoActual.nombre ?? "").trim();
@@ -516,6 +526,7 @@ export default function Productos() {
     // ABRIR CONFIRMACIÓN DE ELIMINACIÓN
 
     const handleAbrirEliminar = (producto) => {
+        if (operando || !canDelete(MODULE)) return;
 
         setProductoEliminar(producto);
     };
@@ -535,7 +546,7 @@ export default function Productos() {
 
     const handleEliminar = async () => {
 
-        if (!productoEliminar || operando) return;
+        if (!productoEliminar || operando || !canDelete(MODULE)) return;
 
         try {
 
@@ -619,7 +630,7 @@ export default function Productos() {
 
                     mb: { xs: 2.5, md: 4 },
 
-                    backgroundColor: "#ffffff",
+                    background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
 
                     p: { xs: 2, md: 3 },
 
@@ -633,13 +644,14 @@ export default function Productos() {
             >
 
                 <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="overline" sx={{ color: "#bbf7d0", fontWeight: 700 }}>GASPRYMAR IMS · CATÁLOGOS</Typography>
 
                     <Typography
                         component="h1"
                         variant="h5"
                         sx={{
                             fontWeight: 800,
-                            color: "#1e293b",
+                            color: "#ffffff",
                             letterSpacing: "-0.5px",
 
                             fontSize: {
@@ -654,7 +666,7 @@ export default function Productos() {
                     <Typography
                         variant="body2"
                         sx={{
-                            color: "#64748b",
+                            color: "#dcfce7",
                             mt: 0.5
                         }}
                     >
@@ -665,28 +677,30 @@ export default function Productos() {
                 </Box>
 
 
-                <Button
-                    variant="outlined"
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
 
-                    startIcon={<AddIcon />}
+                        startIcon={<AddIcon />}
 
-                    onClick={handleAbrirCrear}
+                        onClick={handleAbrirCrear}
 
-                    disabled={operando}
+                        disabled={operando}
 
-                    sx={{
-                        ...buttonStyle,
+                        sx={{
+                            ...buttonStyle,
 
-                        width: {
-                            xs: "100%",
-                            sm: "auto"
-                        },
+                            width: {
+                                xs: "100%",
+                                sm: "auto"
+                            },
 
-                        flexShrink: 0
-                    }}
-                >
-                    Nuevo Producto
-                </Button>
+                            flexShrink: 0
+                        }}
+                    >
+                        Nuevo Producto
+                    </Button>
+                )}
 
             </Box>
 
@@ -748,6 +762,10 @@ export default function Productos() {
                 }}
             >
 
+                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1, p: 2, borderBottom: "1px solid #dcfce7" }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: LOGO_GREEN }}><Inventory2Icon /><Typography fontWeight={700}>Productos registrados</Typography></Box>
+                    {!cargando && !error && <Typography sx={{ bgcolor: "#dcfce7", color: LOGO_GREEN, px: 1.5, py: 0.5, borderRadius: 2, fontWeight: 700 }}>{productos.length} registros</Typography>}
+                </Box>
                 {cargando ? (
 
                     <Box
@@ -821,7 +839,7 @@ export default function Productos() {
 
                                     "& .MuiTableCell-head": {
                                         fontWeight: 700,
-                                        color: "#475569",
+                                        color: "#14532d",
                                         whiteSpace: "nowrap",
                                         py: 2
                                     },
@@ -836,13 +854,13 @@ export default function Productos() {
 
                                 <TableHead
                                     sx={{
-                                        backgroundColor: "#f8fafc"
+                                        backgroundColor: "#dcfce7"
                                     }}
                                 >
 
                                     <TableRow>
 
-                                        {columnas.map((columna) => (
+                                        {columnasVisibles.map((columna) => (
 
                                             <TableCell
                                                 key={columna.label}
@@ -881,11 +899,11 @@ export default function Productos() {
                                                     backgroundColor:
                                                         index % 2 === 0
                                                             ? "#ffffff"
-                                                            : "#fcfdff",
+                                                            : "#f0fdf4",
 
                                                     "&:hover": {
                                                         backgroundColor:
-                                                            "#f1f5f9"
+                                                            "#dcfce7"
                                                     },
 
                                                     transition:
@@ -971,20 +989,22 @@ export default function Productos() {
 
                                                 {/* ACCIONES */}
 
-                                                <TableCell align="center">
+                                                {mostrarAcciones && (
+                                                    <TableCell align="center">
 
-                                                    <Box
-                                                        sx={{
-                                                            display: "flex",
+                                                        <Box
+                                                            sx={{
+                                                                display: "flex",
 
-                                                            justifyContent:
-                                                                "center",
+                                                                justifyContent:
+                                                                    "center",
 
-                                                            gap: 1
-                                                        }}
-                                                    >
+                                                                gap: 1
+                                                            }}
+                                                        >
 
-                                                        <Tooltip title="Editar">
+                                                            {puedeEditar && (
+                                                                <Tooltip title="Editar">
 
                                                             <span>
 
@@ -1014,10 +1034,12 @@ export default function Productos() {
 
                                                             </span>
 
-                                                        </Tooltip>
+                                                                </Tooltip>
+                                                            )}
 
 
-                                                        <Tooltip title="Eliminar">
+                                                            {puedeEliminar && (
+                                                                <Tooltip title="Eliminar">
 
                                                             <span>
 
@@ -1047,11 +1069,13 @@ export default function Productos() {
 
                                                             </span>
 
-                                                        </Tooltip>
+                                                                </Tooltip>
+                                                            )}
 
-                                                    </Box>
+                                                        </Box>
 
-                                                </TableCell>
+                                                    </TableCell>
+                                                )}
 
                                             </TableRow>
 
@@ -1066,7 +1090,7 @@ export default function Productos() {
                                         <TableRow>
 
                                             <TableCell
-                                                colSpan={columnas.length}
+                                                colSpan={columnasVisibles.length}
 
                                                 align="center"
 
@@ -1103,7 +1127,7 @@ export default function Productos() {
             ========================= */}
 
             <Dialog
-                open={openModal}
+                open={openModal && (isEditing ? puedeEditar : puedeCrear)}
 
                 onClose={handleCerrarModal}
 
@@ -1341,7 +1365,7 @@ export default function Productos() {
             ========================= */}
 
             <Dialog
-                open={Boolean(productoEliminar)}
+                open={Boolean(productoEliminar) && puedeEliminar}
 
                 onClose={handleCerrarEliminar}
 

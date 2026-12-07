@@ -42,6 +42,11 @@ import {
 
 import { useNotification } from "../contexts/NotificationContext";
 import { LOGO_GREEN } from "../layouts/layoutConfig";
+import { canCreate, canUpdate, canDelete } from "../utils/permissions";
+
+const MODULE = "clientes";
+const ACCENT = "#1e5631";
+const TINT = "#dcfce7";
 
 
 // Estado inicial del formulario
@@ -111,6 +116,11 @@ export default function Clientes() {
     // Configuración general
 
     const notify = useNotification();
+    const puedeCrear = canCreate(MODULE);
+    const puedeEditar = canUpdate(MODULE);
+    const puedeEliminar = canDelete(MODULE);
+    const mostrarAcciones = puedeEditar || puedeEliminar;
+    const columnasVisibles = columnas.filter(c => c !== "Acciones" || mostrarAcciones);
 
     const theme = useTheme();
 
@@ -118,7 +128,7 @@ export default function Clientes() {
         theme.breakpoints.down("sm")
     );
 
-   // Estados de la tabla
+    // Estados de la tabla
 
     const [clientes, setClientes] = useState([]);
     const [cargando, setCargando] = useState(true);
@@ -187,6 +197,7 @@ export default function Clientes() {
     // Abrir formulario de creación
 
     const handleAbrirCrear = () => {
+        if (!canCreate(MODULE)) return;
 
         setClienteActual({ ...initialState });
 
@@ -199,6 +210,7 @@ export default function Clientes() {
     // Abrir formulario de edición
 
     const handleAbrirEditar = (cliente) => {
+        if (!canUpdate(MODULE)) return;
 
         setClienteActual({ ...cliente });
 
@@ -239,7 +251,7 @@ export default function Clientes() {
 
         e.preventDefault();
 
-        if (guardando) return;
+        if (guardando || !(isEditing ? canUpdate(MODULE) : canCreate(MODULE))) return;
 
         setGuardando(true);
 
@@ -293,6 +305,7 @@ export default function Clientes() {
     // Abrir confirmación de eliminación
 
     const handleAbrirEliminar = (cliente) => {
+        if (!canDelete(MODULE)) return;
 
         setClienteEliminar(cliente);
     };
@@ -312,7 +325,7 @@ export default function Clientes() {
 
     const handleEliminar = async () => {
 
-        if (!clienteEliminar || eliminando) return;
+        if (!clienteEliminar || eliminando || !canDelete(MODULE)) return;
 
         setEliminando(true);
 
@@ -383,7 +396,7 @@ export default function Clientes() {
 
                     mb: { xs: 2.5, md: 4 },
 
-                    backgroundColor: "#ffffff",
+                    background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
 
                     p: { xs: 2, md: 3 },
 
@@ -392,7 +405,7 @@ export default function Clientes() {
                     boxShadow:
                         "0px 2px 4px rgba(0,0,0,0.02)",
 
-                    border: "1px solid #f1f5f9"
+                    border: "1px solid #1e5631"
                 }}
             >
 
@@ -404,7 +417,7 @@ export default function Clientes() {
                         sx={{
                             fontWeight: 800,
 
-                            color: "#1e293b",
+                            color: "#ffffff",
 
                             letterSpacing: "-0.5px",
 
@@ -420,7 +433,7 @@ export default function Clientes() {
                     <Typography
                         variant="body2"
                         sx={{
-                            color: "#64748b",
+                            color: "#dcfce7",
                             mt: 0.5,
 
                             fontSize: {
@@ -436,49 +449,51 @@ export default function Clientes() {
                 </Box>
 
 
-                <Button
-                    variant="outlined"
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
 
-                    startIcon={<AddIcon />}
+                        startIcon={<AddIcon />}
 
-                    onClick={handleAbrirCrear}
+                        onClick={handleAbrirCrear}
 
-                    sx={{
-                        width: {
-                            xs: "100%",
-                            sm: "auto"
-                        },
+                        sx={{
+                            width: {
+                                xs: "100%",
+                                sm: "auto"
+                            },
 
-                        flexShrink: 0,
+                            flexShrink: 0,
 
-                        fontWeight: 600,
+                            fontWeight: 600,
 
-                        color: LOGO_GREEN,
+                            color: ACCENT,
 
-                        borderColor: LOGO_GREEN,
+                            borderColor: ACCENT,
 
-                        backgroundColor: "#ffffff",
+                            backgroundColor: "#ffffff",
 
-                        borderRadius: "10px",
+                            borderRadius: "10px",
 
-                        px: 3,
-                        py: 1,
+                            px: 3,
+                            py: 1,
 
-                        textTransform: "none",
+                            textTransform: "none",
 
-                        boxShadow: "none",
+                            boxShadow: "none",
 
-                        "&:hover": {
+                            "&:hover": {
 
-                            backgroundColor:
-                                "rgba(30, 86, 49, 0.08)",
+                                backgroundColor:
+                                TINT,
 
-                            borderColor: LOGO_GREEN
-                        }
-                    }}
-                >
-                    Nuevo Cliente
-                </Button>
+                                borderColor: ACCENT
+                            }
+                        }}
+                    >
+                        Nuevo Cliente
+                    </Button>
+                )}
 
             </Box>
 
@@ -545,6 +560,10 @@ export default function Clientes() {
                 }}
             >
 
+                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, flexWrap: "wrap", p: 2, borderBottom: `1px solid ${TINT}` }}>
+                    <Typography sx={{ fontWeight: 800, color: ACCENT }}>Clientes registrados</Typography>
+                    {!cargando && !error && <Typography sx={{ bgcolor: TINT, color: ACCENT, px: 1.5, py: 0.5, borderRadius: 2, fontWeight: 700 }}>{clientes.length} registros</Typography>}
+                </Box>
                 {cargando ? (
 
                     <Box
@@ -582,7 +601,7 @@ export default function Clientes() {
                                     px: 2,
                                     py: 1,
 
-                                    backgroundColor: "#f8fafc",
+                                    backgroundColor: TINT,
 
                                     borderBottom:
                                         "1px solid #e2e8f0"
@@ -632,13 +651,13 @@ export default function Clientes() {
 
                                 <TableHead
                                     sx={{
-                                        backgroundColor: "#f8fafc"
+                                        backgroundColor: TINT
                                     }}
                                 >
 
                                     <TableRow>
 
-                                        {columnas.map((columna) => (
+                                        {columnasVisibles.map((columna) => (
 
                                             <TableCell
                                                 key={columna}
@@ -652,7 +671,7 @@ export default function Clientes() {
                                                 sx={{
                                                     fontWeight: 700,
 
-                                                    color: "#475569",
+                                                    color: "#14532d",
 
                                                     py: 2,
 
@@ -682,11 +701,11 @@ export default function Clientes() {
                                                 backgroundColor:
                                                     index % 2 === 0
                                                         ? "#ffffff"
-                                                        : "#fcfdff",
+                                                        : "#f0fdf4",
 
                                                 "&:hover": {
                                                     backgroundColor:
-                                                        "#f1f5f9"
+                                                        "#dcfce7"
                                                 },
 
                                                 transition:
@@ -772,94 +791,100 @@ export default function Clientes() {
 
                                             {/* Acciones */}
 
-                                            <TableCell align="center">
+                                            {mostrarAcciones && (
+                                                <TableCell align="center">
 
-                                                <Box
-                                                    sx={{
-                                                        display: "flex",
+                                                    <Box
+                                                        sx={{
+                                                            display: "flex",
 
-                                                        justifyContent: "center",
+                                                            justifyContent: "center",
 
-                                                        gap: 1
-                                                    }}
-                                                >
+                                                            gap: 1
+                                                        }}
+                                                    >
 
-                                                    <Tooltip title="Editar">
+                                                        {puedeEditar && (
+                                                            <Tooltip title="Editar">
 
-                                                        <IconButton
-                                                            size="small"
+                                                                <IconButton
+                                                                    size="small"
 
-                                                            aria-label={
-                                                                `Editar ${cliente.nombreRazonSocial}`
-                                                            }
+                                                                    aria-label={
+                                                                        `Editar ${cliente.nombreRazonSocial}`
+                                                                    }
 
-                                                            onClick={() =>
-                                                                handleAbrirEditar(
-                                                                    cliente
-                                                                )
-                                                            }
+                                                                    onClick={() =>
+                                                                        handleAbrirEditar(
+                                                                            cliente
+                                                                        )
+                                                                    }
 
-                                                            sx={{
-                                                                color: "#3b82f6",
+                                                                    sx={{
+                                                                        color: "#3b82f6",
 
-                                                                backgroundColor:
-                                                                    "rgba(59,130,246,0.08)",
+                                                                        backgroundColor:
+                                                                            "rgba(59,130,246,0.08)",
 
-                                                                "&:hover": {
-                                                                    backgroundColor:
-                                                                        "rgba(59,130,246,0.15)"
-                                                                }
-                                                            }}
-                                                        >
+                                                                        "&:hover": {
+                                                                            backgroundColor:
+                                                                                "rgba(59,130,246,0.15)"
+                                                                        }
+                                                                    }}
+                                                                >
 
-                                                            <EditIcon
-                                                                fontSize="small"
-                                                            />
+                                                                    <EditIcon
+                                                                        fontSize="small"
+                                                                    />
 
-                                                        </IconButton>
+                                                                </IconButton>
 
-                                                    </Tooltip>
+                                                            </Tooltip>
+                                                        )}
 
 
-                                                    <Tooltip title="Eliminar">
+                                                        {puedeEliminar && (
+                                                            <Tooltip title="Eliminar">
 
-                                                        <IconButton
-                                                            size="small"
+                                                                <IconButton
+                                                                    size="small"
 
-                                                            aria-label={
-                                                                `Eliminar ${cliente.nombreRazonSocial}`
-                                                            }
+                                                                    aria-label={
+                                                                        `Eliminar ${cliente.nombreRazonSocial}`
+                                                                    }
 
-                                                            onClick={() =>
-                                                                handleAbrirEliminar(
-                                                                    cliente
-                                                                )
-                                                            }
+                                                                    onClick={() =>
+                                                                        handleAbrirEliminar(
+                                                                            cliente
+                                                                        )
+                                                                    }
 
-                                                            sx={{
-                                                                color: "#ef4444",
+                                                                    sx={{
+                                                                        color: "#ef4444",
 
-                                                                backgroundColor:
-                                                                    "rgba(239,68,68,0.08)",
+                                                                        backgroundColor:
+                                                                            "rgba(239,68,68,0.08)",
 
-                                                                "&:hover": {
-                                                                    backgroundColor:
-                                                                        "rgba(239,68,68,0.15)"
-                                                                }
-                                                            }}
-                                                        >
+                                                                        "&:hover": {
+                                                                            backgroundColor:
+                                                                                "rgba(239,68,68,0.15)"
+                                                                        }
+                                                                    }}
+                                                                >
 
-                                                            <DeleteIcon
-                                                                fontSize="small"
-                                                            />
+                                                                    <DeleteIcon
+                                                                        fontSize="small"
+                                                                    />
 
-                                                        </IconButton>
+                                                                </IconButton>
 
-                                                    </Tooltip>
+                                                            </Tooltip>
+                                                        )}
 
-                                                </Box>
+                                                    </Box>
 
-                                            </TableCell>
+                                                </TableCell>
+                                            )}
 
                                         </TableRow>
 
@@ -873,7 +898,7 @@ export default function Clientes() {
                                         <TableRow>
 
                                             <TableCell
-                                                colSpan={columnas.length}
+                                                colSpan={columnasVisibles.length}
 
                                                 align="center"
 
@@ -897,7 +922,9 @@ export default function Clientes() {
 
                         </TableContainer>
 
-                        <TablePagination pagination={pagination} />
+                        <Box sx={{ "& .MuiPaginationItem-root.Mui-selected": { bgcolor: ACCENT, color: "#fff", "&:hover": { bgcolor: "#14532d" } } }}>
+                            <TablePagination pagination={pagination} />
+                        </Box>
 
 
                     </>
@@ -912,7 +939,7 @@ export default function Clientes() {
             ========================= */}
 
             <Dialog
-                open={openModal}
+                open={openModal && (isEditing ? puedeEditar : puedeCrear)}
 
                 onClose={() => {
 
@@ -991,7 +1018,7 @@ export default function Clientes() {
 
                         <PersonAddAlt1Icon
                             sx={{
-                                color: LOGO_GREEN,
+                                color: ACCENT,
 
                                 flexShrink: 0
                             }}
@@ -1197,7 +1224,7 @@ export default function Clientes() {
             ========================= */}
 
             <Dialog
-                open={Boolean(clienteEliminar)}
+                open={Boolean(clienteEliminar) && puedeEliminar}
 
                 onClose={handleCerrarEliminar}
 

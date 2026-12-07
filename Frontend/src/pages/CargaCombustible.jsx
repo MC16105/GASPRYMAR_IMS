@@ -26,9 +26,12 @@ import {
 
 import api from "../api/axiosConfig";
 import { useNotification } from "../contexts/NotificationContext";
+import { canCreate, canUpdate, canDelete } from "../utils/permissions";
 import { LOGO_GREEN } from "../layouts/layoutConfig";
 
 // ESTADO INICIAL
+
+const MODULE = "carga_combustibles";
 
 const initialState = {
     vehiculoId: "",
@@ -95,8 +98,8 @@ const tableStyle = {
     minWidth: 1300,
     "& .MuiTableCell-head": {
         fontWeight: 700,
-        color: "#475569",
-        backgroundColor: "#f8fafc",
+        color: "#14532d",
+        backgroundColor: "#dcfce7",
         whiteSpace: "nowrap",
         py: 2
     },
@@ -167,6 +170,11 @@ const obtenerMensajeError = (err, mensajeDefault) => {
 
 export default function CargaCombustible() {
     const notify = useNotification();
+    const puedeCrear = canCreate(MODULE);
+    const puedeEditar = canUpdate(MODULE);
+    const puedeEliminar = canDelete(MODULE);
+    const mostrarAcciones = puedeEditar || puedeEliminar;
+    const columnasVisibles = columnas.filter(c => mostrarAcciones || c !== "Acciones");
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
@@ -246,6 +254,10 @@ export default function CargaCombustible() {
     // ABRIR FORMULARIO
 
     const handleAbrirCrear = () => {
+        if (!canCreate(MODULE)) {
+            notify("No tienes permiso para esta operación.", "warning");
+            return;
+        }
         if (vehiculos.length === 0) {
             notify("Debes registrar al menos un vehículo.", "warning");
             return;
@@ -266,6 +278,10 @@ export default function CargaCombustible() {
     };
 
     const handleAbrirEditar = (carga) => {
+        if (!canUpdate(MODULE)) {
+            notify("No tienes permiso para esta operación.", "warning");
+            return;
+        }
         setCargaActual({
             id: carga.id,
             vehiculoId: carga.vehiculoId ?? "",
@@ -304,6 +320,10 @@ export default function CargaCombustible() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!(isEditing ? canUpdate(MODULE) : canCreate(MODULE))) {
+            notify("No tienes permiso para esta operación.", "warning");
+            return;
+        }
 
         if (operando) return;
 
@@ -436,12 +456,21 @@ export default function CargaCombustible() {
 
     // ELIMINAR
 
+    const handleAbrirEliminar = (carga) => {
+        if (!canDelete(MODULE) || operando) return;
+        setCargaEliminar(carga);
+    };
+
     const handleCerrarEliminar = () => {
         if (eliminando) return;
         setCargaEliminar(null);
     };
 
     const handleEliminar = async () => {
+        if (!canDelete(MODULE)) {
+            notify("No tienes permiso para esta operación.", "warning");
+            return;
+        }
         if (!cargaEliminar || operando) return;
 
         try {
@@ -455,8 +484,8 @@ export default function CargaCombustible() {
 
             notify(
                 actualizado
-                    ? "Carga de combustible eliminada correctamente."
-                    : "Carga eliminada, pero no se pudo actualizar el listado.",
+                    ? "Carga de combustible anulada correctamente."
+                    : "Carga anulada, pero no se pudo actualizar el listado.",
                 actualizado ? "success" : "warning"
             );
 
@@ -466,7 +495,7 @@ export default function CargaCombustible() {
             notify(
                 obtenerMensajeError(
                     err,
-                    "No se pudo eliminar la carga de combustible."
+                    "No se pudo anular la carga de combustible."
                 ),
                 "error"
             );
@@ -489,7 +518,7 @@ export default function CargaCombustible() {
                     alignItems: { xs: "stretch", sm: "center" },
                     gap: 2,
                     mb: 3,
-                    backgroundColor: "#ffffff",
+                    background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
                     p: { xs: 2, md: 3 },
                     borderRadius: 4,
                     border: "1px solid #f1f5f9",
@@ -497,12 +526,15 @@ export default function CargaCombustible() {
                 }}
             >
                 <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="overline" sx={{ color: "#bbf7d0", fontWeight: 700 }}>
+                        GASPRYMAR IMS · OPERACIONES
+                    </Typography>
                     <Typography
                         component="h1"
                         variant="h5"
                         sx={{
                             fontWeight: 800,
-                            color: "#1e293b",
+                            color: "#ffffff",
                             letterSpacing: "-0.5px",
                             fontSize: { xs: "1.25rem", sm: "1.5rem" }
                         }}
@@ -512,26 +544,31 @@ export default function CargaCombustible() {
 
                     <Typography
                         variant="body2"
-                        sx={{ color: "#64748b", mt: 0.5 }}
+                        sx={{ color: "#dcfce7", mt: 0.5 }}
                     >
                         Registro y control de cargas de combustible
                         de GASPRYMAR
                     </Typography>
                 </Box>
 
-                <Button
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={handleAbrirCrear}
-                    disabled={cargando || operando || Boolean(error)}
-                    sx={{
-                        ...buttonStyle,
-                        width: { xs: "100%", sm: "auto" },
-                        flexShrink: 0
-                    }}
-                >
-                    Nueva Carga
-                </Button>
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
+                        startIcon={<AddIcon />}
+                        onClick={handleAbrirCrear}
+                        disabled={cargando || operando || Boolean(error)}
+                        sx={{
+                            ...buttonStyle,
+                            backgroundColor: "#ffffff",
+                            borderColor: "#ffffff",
+                            "&:hover": { backgroundColor: "#dcfce7", borderColor: "#dcfce7" },
+                            width: { xs: "100%", sm: "auto" },
+                            flexShrink: 0
+                        }}
+                    >
+                        Nueva Carga
+                    </Button>
+                )}
             </Box>
 
             {/* ERROR DE CARGA */}
@@ -567,6 +604,13 @@ export default function CargaCombustible() {
                     overflow: "hidden"
                 }}
             >
+                {!cargando && !error && (
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, p: 2, borderBottom: "1px solid #dcfce7" }}>
+                        <LocalGasStationIcon sx={{ color: LOGO_GREEN }} />
+                        <Typography sx={{ fontWeight: 700, flex: 1 }}>Cargas registradas</Typography>
+                        <Chip label={`${cargas.length} registros`} size="small" sx={{ bgcolor: "#dcfce7", color: "#14532d" }} />
+                    </Box>
+                )}
                 {cargando ? (
                     <Box sx={{
                         display: "flex",
@@ -609,7 +653,7 @@ export default function CargaCombustible() {
                             >
                                 <TableHead>
                                     <TableRow>
-                                        {columnas.map((columna) => (
+                                        {columnasVisibles.map((columna) => (
                                             <TableCell
                                                 key={columna}
                                                 align={
@@ -645,9 +689,9 @@ export default function CargaCombustible() {
                                                     backgroundColor:
                                                         index % 2 === 0
                                                             ? "#ffffff"
-                                                            : "#fcfdff",
+                                                            : "#f0fdf4",
                                                     "&:hover": {
-                                                        backgroundColor: "#f1f5f9"
+                                                        backgroundColor: "#dcfce7"
                                                     }
                                                 }}
                                             >
@@ -717,13 +761,15 @@ export default function CargaCombustible() {
                                                     {carga.observaciones || "N/D"}
                                                 </TableCell>
 
-                                                <TableCell align="center">
-                                                    <Box sx={{
-                                                        display: "flex",
-                                                        justifyContent: "center",
-                                                        gap: 1
-                                                    }}>
-                                                        <Tooltip title="Editar">
+                                                {mostrarAcciones && (
+                                                    <TableCell align="center">
+                                                        <Box sx={{
+                                                            display: "flex",
+                                                            justifyContent: "center",
+                                                            gap: 1
+                                                        }}>
+                                                            {puedeEditar && (
+                                                                <Tooltip title="Editar">
                                                             <span>
                                                                 <IconButton
                                                                     size="small"
@@ -741,16 +787,18 @@ export default function CargaCombustible() {
                                                                     <EditIcon fontSize="small" />
                                                                 </IconButton>
                                                             </span>
-                                                        </Tooltip>
+                                                                </Tooltip>
+                                                            )}
 
-                                                        <Tooltip title="Eliminar">
+                                                            {puedeEliminar && (
+                                                                <Tooltip title="Anular">
                                                             <span>
                                                                 <IconButton
                                                                     size="small"
                                                                     disabled={operando}
-                                                                    aria-label={`Eliminar carga ${carga.id}`}
+                                                                    aria-label={`Anular carga ${carga.id}`}
                                                                     onClick={() =>
-                                                                        setCargaEliminar(carga)
+                                                                        handleAbrirEliminar(carga)
                                                                     }
                                                                     sx={{
                                                                         color: "#ef4444",
@@ -761,9 +809,11 @@ export default function CargaCombustible() {
                                                                     <DeleteIcon fontSize="small" />
                                                                 </IconButton>
                                                             </span>
-                                                        </Tooltip>
-                                                    </Box>
-                                                </TableCell>
+                                                                </Tooltip>
+                                                            )}
+                                                        </Box>
+                                                    </TableCell>
+                                                )}
                                             </TableRow>
                                         );
                                     })}
@@ -771,7 +821,7 @@ export default function CargaCombustible() {
                                     {cargas.length === 0 && (
                                         <TableRow>
                                             <TableCell
-                                                colSpan={12}
+                                                colSpan={columnasVisibles.length}
                                                 align="center"
                                                 sx={{ py: 6, color: "#94a3b8" }}
                                             >
@@ -792,7 +842,7 @@ export default function CargaCombustible() {
             {/* FORMULARIO */}
 
             <Dialog
-                open={openModal}
+                open={openModal && (isEditing ? puedeEditar : puedeCrear)}
                 onClose={handleCerrarModal}
                 fullWidth
                 fullScreen={isMobile}
@@ -1185,7 +1235,7 @@ export default function CargaCombustible() {
             {/* CONFIRMACIÓN DE ELIMINACIÓN */}
 
             <Dialog
-                open={Boolean(cargaEliminar)}
+                open={Boolean(cargaEliminar) && puedeEliminar}
                 onClose={handleCerrarEliminar}
                 fullWidth
                 maxWidth="xs"
@@ -1207,12 +1257,12 @@ export default function CargaCombustible() {
                     }}
                 >
                     <DeleteIcon color="error" />
-                    Eliminar Carga
+                    Anular Carga
                 </DialogTitle>
 
                 <DialogContent>
                     <DialogContentText>
-                        ¿Deseas eliminar la carga de combustible
+                        ¿Deseas anular la carga de combustible
                         #{cargaEliminar?.id}?
                     </DialogContentText>
 
@@ -1285,7 +1335,7 @@ export default function CargaCombustible() {
                     >
                         Este registro está relacionado con los gastos
                         de combustible. Verifica la información
-                        antes de eliminarlo.
+                        antes de anularlo.
                     </Alert>
                 </DialogContent>
 
@@ -1322,7 +1372,7 @@ export default function CargaCombustible() {
                                 aria-label="Eliminando carga"
                             />
                         ) : (
-                            "Eliminar"
+                            "Anular"
                         )}
                     </Button>
                 </DialogActions>

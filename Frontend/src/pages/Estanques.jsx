@@ -42,6 +42,7 @@ import {
 } from "../services/estanqueService";
 
 import { useNotification } from "../contexts/NotificationContext";
+import { canCreate, canUpdate, canDelete } from "../utils/permissions";
 import { LOGO_GREEN } from "../layouts/layoutConfig";
 
 
@@ -268,7 +269,14 @@ const obtenerEstadoEstanque = (estado) => {
 };
 
 
+const MODULE = "estanques";
+
 export default function Estanques() {
+    const puedeCrear = canCreate(MODULE);
+    const puedeEditar = canUpdate(MODULE);
+    const puedeEliminar = canDelete(MODULE);
+    const mostrarAcciones = puedeEditar || puedeEliminar;
+    const columnasVisibles = columnas.filter(c => c.label !== "Acciones" || mostrarAcciones);
 
     const notify = useNotification();
     const theme = useTheme();
@@ -347,6 +355,7 @@ export default function Estanques() {
     // ABRIR FORMULARIO DE CREACIÓN
 
     const handleAbrirCrear = () => {
+        if (operando || !canCreate(MODULE)) return;
         setEstanqueActual({ ...initialState });
         setIsEditing(false);
         setOpenModal(true);
@@ -356,6 +365,7 @@ export default function Estanques() {
     // ABRIR FORMULARIO DE EDICIÓN
 
     const handleAbrirEditar = (estanque) => {
+        if (operando || !canUpdate(MODULE)) return;
         setEstanqueActual({ ...estanque });
         setIsEditing(true);
         setOpenModal(true);
@@ -393,7 +403,7 @@ export default function Estanques() {
 
         e.preventDefault();
 
-        if (operando) return;
+        if (operando || !(isEditing ? canUpdate(MODULE) : canCreate(MODULE))) return;
 
         const nombre =
             String(estanqueActual.nombre ?? "").trim();
@@ -518,6 +528,7 @@ export default function Estanques() {
     // ABRIR CONFIRMACIÓN DE ELIMINACIÓN
 
     const handleAbrirEliminar = (estanque) => {
+        if (operando || !canDelete(MODULE)) return;
         setEstanqueEliminar(estanque);
     };
 
@@ -536,7 +547,7 @@ export default function Estanques() {
 
     const handleEliminar = async () => {
 
-        if (!estanqueEliminar || operando) return;
+        if (!estanqueEliminar || operando || !canDelete(MODULE)) return;
 
         try {
 
@@ -603,7 +614,7 @@ export default function Estanques() {
                     },
                     gap: 2,
                     mb: { xs: 2.5, md: 4 },
-                    backgroundColor: "#ffffff",
+                    background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
                     p: { xs: 2, md: 3 },
                     borderRadius: 4,
                     boxShadow: "0px 2px 4px rgba(0,0,0,0.02)",
@@ -612,13 +623,14 @@ export default function Estanques() {
             >
 
                 <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="overline" sx={{ color: "#bbf7d0", fontWeight: 700 }}>GASPRYMAR IMS · CATÁLOGOS</Typography>
 
                     <Typography
                         component="h1"
                         variant="h5"
                         sx={{
                             fontWeight: 800,
-                            color: "#1e293b",
+                            color: "#ffffff",
                             letterSpacing: "-0.5px",
                             fontSize: {
                                 xs: "1.25rem",
@@ -631,7 +643,7 @@ export default function Estanques() {
 
                     <Typography
                         variant="body2"
-                        sx={{ color: "#64748b", mt: 0.5 }}
+                        sx={{ color: "#dcfce7", mt: 0.5 }}
                     >
                         Gestión y control de la infraestructura
                         acuícola de GASPRYMAR
@@ -639,22 +651,24 @@ export default function Estanques() {
 
                 </Box>
 
-                <Button
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={handleAbrirCrear}
-                    disabled={operando}
-                    sx={{
-                        ...buttonStyle,
-                        width: {
-                            xs: "100%",
-                            sm: "auto"
-                        },
-                        flexShrink: 0
-                    }}
-                >
-                    Nuevo Estanque
-                </Button>
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
+                        startIcon={<AddIcon />}
+                        onClick={handleAbrirCrear}
+                        disabled={operando}
+                        sx={{
+                            ...buttonStyle,
+                            width: {
+                                xs: "100%",
+                                sm: "auto"
+                            },
+                            flexShrink: 0
+                        }}
+                    >
+                        Nuevo Estanque
+                    </Button>
+                )}
 
             </Box>
 
@@ -702,6 +716,10 @@ export default function Estanques() {
                 }}
             >
 
+                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1, p: 2, borderBottom: "1px solid #dcfce7" }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: LOGO_GREEN }}><WaterIcon /><Typography fontWeight={700}>Estanques registrados</Typography></Box>
+                    {!cargando && !error && <Typography sx={{ bgcolor: "#dcfce7", color: LOGO_GREEN, px: 1.5, py: 0.5, borderRadius: 2, fontWeight: 700 }}>{estanques.length} registros</Typography>}
+                </Box>
                 {cargando ? (
 
                     <Box
@@ -762,7 +780,7 @@ export default function Estanques() {
 
                                     "& .MuiTableCell-head": {
                                         fontWeight: 700,
-                                        color: "#475569",
+                                        color: "#14532d",
                                         whiteSpace: "nowrap",
                                         py: 2
                                     },
@@ -776,12 +794,12 @@ export default function Estanques() {
                                 {/* ENCABEZADOS */}
 
                                 <TableHead
-                                    sx={{ backgroundColor: "#f8fafc" }}
+                                    sx={{ backgroundColor: "#dcfce7" }}
                                 >
 
                                     <TableRow>
 
-                                        {columnas.map((columna) => (
+                                        {columnasVisibles.map((columna) => (
 
                                             <TableCell
                                                 key={columna.label}
@@ -816,10 +834,10 @@ export default function Estanques() {
                                                     backgroundColor:
                                                         index % 2 === 0
                                                             ? "#ffffff"
-                                                            : "#fcfdff",
+                                                            : "#f0fdf4",
 
                                                     "&:hover": {
-                                                        backgroundColor: "#f1f5f9"
+                                                        backgroundColor: "#dcfce7"
                                                     },
 
                                                     transition: "background-color 0.2s"
@@ -923,17 +941,19 @@ export default function Estanques() {
 
                                                 {/* ACCIONES */}
 
-                                                <TableCell align="center">
+                                                {mostrarAcciones && (
+                                                    <TableCell align="center">
 
-                                                    <Box
-                                                        sx={{
-                                                            display: "flex",
-                                                            justifyContent: "center",
-                                                            gap: 1
-                                                        }}
-                                                    >
+                                                        <Box
+                                                            sx={{
+                                                                display: "flex",
+                                                                justifyContent: "center",
+                                                                gap: 1
+                                                            }}
+                                                        >
 
-                                                        <Tooltip title="Editar">
+                                                            {puedeEditar && (
+                                                                <Tooltip title="Editar">
 
                                                             <span>
 
@@ -955,10 +975,12 @@ export default function Estanques() {
 
                                                             </span>
 
-                                                        </Tooltip>
+                                                                </Tooltip>
+                                                            )}
 
 
-                                                        <Tooltip title="Eliminar">
+                                                            {puedeEliminar && (
+                                                                <Tooltip title="Eliminar">
 
                                                             <span>
 
@@ -980,11 +1002,13 @@ export default function Estanques() {
 
                                                             </span>
 
-                                                        </Tooltip>
+                                                                </Tooltip>
+                                                            )}
 
-                                                    </Box>
+                                                        </Box>
 
-                                                </TableCell>
+                                                    </TableCell>
+                                                )}
 
                                             </TableRow>
 
@@ -999,7 +1023,7 @@ export default function Estanques() {
                                         <TableRow>
 
                                             <TableCell
-                                                colSpan={columnas.length}
+                                                colSpan={columnasVisibles.length}
                                                 align="center"
                                                 sx={{
                                                     py: 6,
@@ -1034,7 +1058,7 @@ export default function Estanques() {
             ========================= */}
 
             <Dialog
-                open={openModal}
+                open={openModal && (isEditing ? puedeEditar : puedeCrear)}
                 onClose={handleCerrarModal}
                 fullWidth
                 fullScreen={isMobile}
@@ -1225,7 +1249,7 @@ export default function Estanques() {
             ========================= */}
 
             <Dialog
-                open={Boolean(estanqueEliminar)}
+                open={Boolean(estanqueEliminar) && puedeEliminar}
                 onClose={handleCerrarEliminar}
                 fullWidth
                 maxWidth="xs"

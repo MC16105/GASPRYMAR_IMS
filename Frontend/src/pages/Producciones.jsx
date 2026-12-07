@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { canCreate, canUpdate, canDelete } from "../utils/permissions";
 import usePagination from "../hooks/usePagination";
 import TablePagination from "../components/TablePagination";
 import {
@@ -116,8 +117,8 @@ const tableStyle = {
 
     "& .MuiTableCell-head": {
         fontWeight: 700,
-        color: "#475569",
-        backgroundColor: "#f8fafc",
+        color: "#14532d",
+        backgroundColor: "#dcfce7",
         whiteSpace: "nowrap",
         py: 2
     },
@@ -205,7 +206,12 @@ const obtenerMovimiento = (tipo) => {
 };
 
 
+const MODULE = "producciones";
+
 export default function Produccion() {
+    const puedeCrear = canCreate(MODULE);
+    const puedeEditar = canUpdate(MODULE);
+    const puedeAnular = canDelete(MODULE);
 
     const notify = useNotification();
 
@@ -308,6 +314,7 @@ export default function Produccion() {
     // ABRIR NUEVO REGISTRO
 
     const handleAbrirCrear = () => {
+        if (!canCreate(MODULE)) return;
 
         if (productos.length === 0) {
 
@@ -332,6 +339,7 @@ export default function Produccion() {
     // ABRIR EDICIÓN
 
     const handleAbrirEditar = (produccion) => {
+        if (!canUpdate(MODULE)) return;
 
         setProduccionActual({
             id: produccion.id,
@@ -400,6 +408,7 @@ export default function Produccion() {
     const handleSubmit = async (e) => {
 
         e.preventDefault();
+        if (!(isEditing ? canUpdate(MODULE) : canCreate(MODULE))) return;
 
         if (operando) return;
 
@@ -573,6 +582,7 @@ export default function Produccion() {
     // ABRIR CONFIRMACIÓN DE ELIMINACIÓN
 
     const handleAbrirEliminar = (produccion) => {
+        if (!canDelete(MODULE)) return;
 
         setProduccionEliminar(produccion);
     };
@@ -591,6 +601,7 @@ export default function Produccion() {
     // ELIMINAR PRODUCCIÓN
 
     const handleEliminar = async () => {
+        if (!canDelete(MODULE)) return;
 
         if (!produccionEliminar || operando) return;
 
@@ -609,14 +620,14 @@ export default function Produccion() {
             if (actualizado) {
 
                 notify(
-                    "Registro de producción eliminado correctamente.",
+                    "Registro de producción anulado correctamente.",
                     "success"
                 );
 
             } else {
 
                 notify(
-                    "Registro eliminado, pero no se pudo actualizar el listado.",
+                    "Registro anulado, pero no se pudo actualizar el listado.",
                     "warning"
                 );
             }
@@ -631,7 +642,7 @@ export default function Produccion() {
             notify(
                 obtenerMensajeError(
                     err,
-                    "No se pudo eliminar el registro."
+                    "No se pudo anular el registro."
                 ),
                 "error"
             );
@@ -665,7 +676,7 @@ export default function Produccion() {
                     },
                     gap: 2,
                     mb: { xs: 2.5, md: 4 },
-                    backgroundColor: "#ffffff",
+                    background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
                     p: { xs: 2, md: 3 },
                     borderRadius: 4,
                     border: "1px solid #f1f5f9",
@@ -680,7 +691,7 @@ export default function Produccion() {
                         variant="h5"
                         sx={{
                             fontWeight: 800,
-                            color: "#1e293b",
+                            color: "#ffffff",
                             letterSpacing: "-0.5px",
                             fontSize: {
                                 xs: "1.25rem",
@@ -694,7 +705,7 @@ export default function Produccion() {
                     <Typography
                         variant="body2"
                         sx={{
-                            color: "#64748b",
+                            color: "#dcfce7",
                             mt: 0.5
                         }}
                     >
@@ -705,26 +716,29 @@ export default function Produccion() {
                 </Box>
 
 
-                <Button
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={handleAbrirCrear}
-                    disabled={
-                        cargando ||
-                        operando ||
-                        Boolean(error)
-                    }
-                    sx={{
-                        ...buttonStyle,
-                        width: {
-                            xs: "100%",
-                            sm: "auto"
-                        },
-                        flexShrink: 0
-                    }}
-                >
-                    Nueva Producción
-                </Button>
+
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
+                        startIcon={<AddIcon />}
+                        onClick={handleAbrirCrear}
+                        disabled={
+                            cargando ||
+                            operando ||
+                            Boolean(error)
+                        }
+                        sx={{
+                            ...buttonStyle,
+                            width: {
+                                xs: "100%",
+                                sm: "auto"
+                            },
+                            flexShrink: 0
+                        }}
+                    >
+                        Nueva Producción
+                    </Button>
+                )}
 
             </Box>
 
@@ -768,6 +782,11 @@ export default function Produccion() {
                 }}
             >
 
+                <Box sx={{ px: 2.5, py: 2, display: "flex", alignItems: "center", gap: 1, borderBottom: "1px solid #e2e8f0" }}>
+                    <PrecisionManufacturingIcon sx={{ color: LOGO_GREEN }} />
+                    <Typography sx={{ fontWeight: 700, flex: 1 }}>Producciones registradas</Typography>
+                    {!cargando && !error && <Chip size="small" label={`${producciones.length} registros`} sx={{ bgcolor: "#dcfce7", color: "#14532d" }} />}
+                </Box>
                 {cargando ? (
 
                     <Box
@@ -869,11 +888,11 @@ export default function Produccion() {
                                                         backgroundColor:
                                                             index % 2 === 0
                                                                 ? "#ffffff"
-                                                                : "#fcfdff",
+                                                                : "#f0fdf4",
 
                                                         "&:hover": {
                                                             backgroundColor:
-                                                                "#f1f5f9"
+                                                                "#dcfce7"
                                                         }
                                                     }}
                                                 >
@@ -959,58 +978,61 @@ export default function Produccion() {
                                                             }}
                                                         >
 
-                                                            <Tooltip title="Editar">
+                                                            {puedeEditar && (
+                                                                <Tooltip title="Editar">
 
-                                                                <span>
+                                                                    <span>
 
-                                                                    <IconButton
-                                                                        size="small"
-                                                                        aria-label={`Editar producción ${produccion.id}`}
-                                                                        disabled={operando}
-                                                                        onClick={() =>
-                                                                            handleAbrirEditar(
-                                                                                produccion
-                                                                            )
-                                                                        }
-                                                                        sx={{
-                                                                            color: "#3b82f6",
-                                                                            backgroundColor:
-                                                                                "rgba(59,130,246,0.08)"
-                                                                        }}
-                                                                    >
-                                                                        <EditIcon fontSize="small" />
-                                                                    </IconButton>
+                                                                        <IconButton
+                                                                            size="small"
+                                                                            aria-label={`Editar producción ${produccion.id}`}
+                                                                            disabled={operando}
+                                                                            onClick={() =>
+                                                                                handleAbrirEditar(
+                                                                                    produccion
+                                                                                )
+                                                                            }
+                                                                            sx={{
+                                                                                color: "#3b82f6",
+                                                                                backgroundColor:
+                                                                                    "rgba(59,130,246,0.08)"
+                                                                            }}
+                                                                        >
+                                                                            <EditIcon fontSize="small" />
+                                                                        </IconButton>
 
-                                                                </span>
+                                                                    </span>
 
-                                                            </Tooltip>
+                                                                </Tooltip>
+                                                            )}
 
+                                                            {puedeAnular && (
+                                                                <Tooltip title="Anular">
 
-                                                            <Tooltip title="Eliminar">
+                                                                    <span>
 
-                                                                <span>
+                                                                        <IconButton
+                                                                            size="small"
+                                                                            aria-label={`Anular producción ${produccion.id}`}
+                                                                            disabled={operando}
+                                                                            onClick={() =>
+                                                                                handleAbrirEliminar(
+                                                                                    produccion
+                                                                                )
+                                                                            }
+                                                                            sx={{
+                                                                                color: "#ef4444",
+                                                                                backgroundColor:
+                                                                                    "rgba(239,68,68,0.08)"
+                                                                            }}
+                                                                        >
+                                                                            <DeleteIcon fontSize="small" />
+                                                                        </IconButton>
 
-                                                                    <IconButton
-                                                                        size="small"
-                                                                        aria-label={`Eliminar producción ${produccion.id}`}
-                                                                        disabled={operando}
-                                                                        onClick={() =>
-                                                                            handleAbrirEliminar(
-                                                                                produccion
-                                                                            )
-                                                                        }
-                                                                        sx={{
-                                                                            color: "#ef4444",
-                                                                            backgroundColor:
-                                                                                "rgba(239,68,68,0.08)"
-                                                                        }}
-                                                                    >
-                                                                        <DeleteIcon fontSize="small" />
-                                                                    </IconButton>
+                                                                    </span>
 
-                                                                </span>
-
-                                                            </Tooltip>
+                                                                </Tooltip>
+                                                            )}
 
                                                         </Box>
 
@@ -1062,7 +1084,7 @@ export default function Produccion() {
             ========================= */}
 
             <Dialog
-                open={openModal}
+                open={openModal && (isEditing ? puedeEditar : puedeCrear)}
                 onClose={handleCerrarModal}
                 fullWidth
                 fullScreen={isMobile}
@@ -1514,7 +1536,7 @@ export default function Produccion() {
             ========================= */}
 
             <Dialog
-                open={Boolean(produccionEliminar)}
+                open={puedeAnular && Boolean(produccionEliminar)}
                 onClose={handleCerrarEliminar}
                 fullWidth
                 maxWidth="xs"
@@ -1541,7 +1563,7 @@ export default function Produccion() {
 
                     <DeleteIcon color="error" />
 
-                    Eliminar Producción
+                    Anular Producción
 
                 </DialogTitle>
 
@@ -1549,7 +1571,7 @@ export default function Produccion() {
                 <DialogContent>
 
                     <DialogContentText>
-                        ¿Deseas eliminar el registro de producción
+                        ¿Deseas anular el registro de producción
                         #{produccionEliminar?.id}?
                     </DialogContentText>
 
@@ -1631,9 +1653,9 @@ export default function Produccion() {
                             borderRadius: 2
                         }}
                     >
-                        Este registro corresponde a un movimiento
-                        de producción. Verifica la información
-                        antes de eliminarlo.
+                        Al anular este registro, el sistema revertirá su efecto
+                        sobre las existencias. Si la reversión no es válida,
+                        el backend rechazará la operación.
                     </Alert>
 
                 </DialogContent>
@@ -1673,12 +1695,12 @@ export default function Produccion() {
                             <CircularProgress
                                 size={22}
                                 color="inherit"
-                                aria-label="Eliminando producción"
+                                aria-label="Anulando producción"
                             />
 
                         ) : (
 
-                            "Eliminar"
+                            "Anular"
 
                         )}
 

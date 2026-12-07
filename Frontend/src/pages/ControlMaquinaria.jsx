@@ -27,6 +27,9 @@ import {
 import api from "../api/axiosConfig";
 import { useNotification } from "../contexts/NotificationContext";
 import { LOGO_GREEN } from "../layouts/layoutConfig";
+import { canCreate, canRead, canDelete } from "../utils/permissions";
+
+const MODULE = "control_maquinaria";
 
 // ESTADO INICIAL
 
@@ -77,8 +80,8 @@ const tableStyle = {
     minWidth: 900,
     "& .MuiTableCell-head": {
         fontWeight: 700,
-        color: "#475569",
-        backgroundColor: "#f8fafc",
+        color: "#14532d",
+        backgroundColor: "#dcfce7",
         whiteSpace: "nowrap",
         py: 2
     },
@@ -161,6 +164,9 @@ const obtenerMensajeError = (err, mensajeDefault) => {
 
 export default function ControlMaquinaria() {
     const notify = useNotification();
+    const puedeCrear = canCreate(MODULE);
+    const puedeEliminar = canDelete(MODULE);
+    const puedeConsultar = canRead(MODULE);
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
@@ -218,15 +224,21 @@ export default function ControlMaquinaria() {
     // FORMULARIO
 
     const handleAbrirCrear = () => {
+        if (!canCreate(MODULE)) return;
         if (maquinarias.length === 0) {
             notify("Debes registrar al menos una maquinaria.", "warning");
+            return;
+        }
+
+        if (insumos.length === 0) {
+            notify("Debes registrar al menos un insumo.", "warning");
             return;
         }
 
         setControlActual({
             ...initialState,
             fecha: obtenerFechaLocal(),
-            detalles: insumos.length > 0 ? [crearDetalleVacio()] : []
+            detalles: [crearDetalleVacio()]
         });
 
         setOpenModal(true);
@@ -278,7 +290,7 @@ export default function ControlMaquinaria() {
     const eliminarDetalle = (key) => {
         if (guardando) return;
 
-        setControlActual((prev) => ({
+        setControlActual((prev) => prev.detalles.length <= 1 ? prev : ({
             ...prev,
             detalles: prev.detalles.filter((detalle) => detalle.key !== key)
         }));
@@ -316,7 +328,7 @@ export default function ControlMaquinaria() {
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        if (operando) return;
+        if (!canCreate(MODULE) || operando) return;
 
         const maquinariaValida = maquinarias.some(
             (item) => String(item.id) === String(controlActual.maquinariaId)
@@ -339,6 +351,11 @@ export default function ControlMaquinaria() {
 
         if (!controlActual.operador.trim()) {
             notify("Debes ingresar el operador.", "warning");
+            return;
+        }
+
+        if (controlActual.detalles.length === 0) {
+            notify("Debes registrar al menos un insumo utilizado.", "warning");
             return;
         }
 
@@ -421,7 +438,7 @@ export default function ControlMaquinaria() {
     };
 
     const handleEliminar = async () => {
-        if (!controlEliminar || operando) return;
+        if (!canDelete(MODULE) || !controlEliminar || operando) return;
 
         try {
             setEliminando(true);
@@ -433,15 +450,15 @@ export default function ControlMaquinaria() {
 
             notify(
                 actualizado
-                    ? "Control de maquinaria eliminado correctamente."
-                    : "Control eliminado, pero no se pudo actualizar el listado.",
+                    ? "Control de maquinaria anulado correctamente."
+                    : "Control anulado, pero no se pudo actualizar el listado.",
                 actualizado ? "success" : "warning"
             );
         } catch (err) {
             console.error("Error eliminando control:", err);
 
             notify(
-                obtenerMensajeError(err, "No se pudo eliminar el control."),
+                obtenerMensajeError(err, "No se pudo anular el control."),
                 "error"
             );
         } finally {
@@ -462,37 +479,49 @@ export default function ControlMaquinaria() {
                 alignItems: { xs: "stretch", sm: "center" },
                 gap: 2,
                 mb: 3,
+                background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
                 p: { xs: 2, md: 3 }
             }}>
                 <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="overline" sx={{ color: "#bbf7d0", fontWeight: 700 }}>GASPRYMAR IMS · OPERACIONES</Typography>
                     <Typography component="h1" variant="h5" sx={{
                         fontWeight: 800,
-                        color: "#1e293b",
+                        color: "#ffffff",
                         letterSpacing: "-0.5px",
                         fontSize: { xs: "1.25rem", sm: "1.5rem" }
                     }}>
                         Control de Maquinaria
                     </Typography>
 
-                    <Typography variant="body2" sx={{ color: "#64748b", mt: 0.5 }}>
+                    <Typography variant="body2" sx={{ color: "#dcfce7", mt: 0.5 }}>
                         Registro del uso de maquinaria e insumos de GASPRYMAR
                     </Typography>
                 </Box>
 
-                <Button
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={handleAbrirCrear}
-                    disabled={cargando || operando || Boolean(error)}
-                    sx={{
-                        ...buttonStyle,
-                        width: { xs: "100%", sm: "auto" },
-                        flexShrink: 0
-                    }}
-                >
-                    Nuevo Control
-                </Button>
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
+                        startIcon={<AddIcon />}
+                        onClick={handleAbrirCrear}
+                        disabled={cargando || operando || Boolean(error) || insumos.length === 0}
+                        sx={{
+                            ...buttonStyle,
+                            backgroundColor: "#ffffff",
+                            "&:hover": { backgroundColor: "#dcfce7" },
+                            width: { xs: "100%", sm: "auto" },
+                            flexShrink: 0
+                        }}
+                    >
+                        Nuevo Control
+                    </Button>
+                )}
             </Paper>
+
+            {puedeCrear && !cargando && !error && insumos.length === 0 && (
+                <Alert severity="warning" sx={{ mb: 3, borderRadius: 2 }}>
+                    Debes registrar al menos un insumo antes de crear un control de maquinaria.
+                </Alert>
+            )}
 
             {/* ERROR DE CARGA */}
 
@@ -528,6 +557,11 @@ export default function ControlMaquinaria() {
                     </Box>
                 ) : !error ? (
                     <>
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, p: 2 }}>
+                            <PrecisionManufacturingIcon sx={{ color: LOGO_GREEN }} />
+                            <Typography sx={{ fontWeight: 700, flex: 1 }}>Controles registrados</Typography>
+                            <Chip size="small" label={`${controles.length} registros`} sx={{ bgcolor: "#dcfce7", color: "#14532d" }} />
+                        </Box>
                         {isMobile && (
                             <Box sx={{ px: 2, py: 1, backgroundColor: "#f8fafc" }}>
                                 <Typography variant="caption" color="text.secondary">
@@ -557,8 +591,8 @@ export default function ControlMaquinaria() {
                                     {pagination.registrosPaginados.map((control, index) => (
                                         <TableRow key={control.id} sx={{
                                             backgroundColor: index % 2 === 0
-                                                ? "#ffffff" : "#fcfdff",
-                                            "&:hover": { backgroundColor: "#f1f5f9" }
+                                                ? "#ffffff" : "#f0fdf4",
+                                            "&:hover": { backgroundColor: "#dcfce7" }
                                         }}>
                                             <TableCell>#{control.id}</TableCell>
                                             <TableCell sx={{ fontWeight: 600 }}>
@@ -590,22 +624,23 @@ export default function ControlMaquinaria() {
                                                     <Tooltip title="Ver detalles">
                                                         <IconButton size="small"
                                                                     aria-label={`Ver control ${control.id}`}
-                                                                    onClick={() => setControlSeleccionado(control)}
+                                                                    onClick={() => { if (canRead(MODULE)) setControlSeleccionado(control); }}
                                                                     sx={{
-                                                                        color: LOGO_GREEN,
-                                                                        backgroundColor: "rgba(30,86,49,0.08)"
+                                                                        color: "#2563eb",
+                                                                        backgroundColor: "#dbeafe"
                                                                     }}
                                                         >
                                                             <VisibilityIcon fontSize="small" />
                                                         </IconButton>
                                                     </Tooltip>
 
-                                                    <Tooltip title="Eliminar">
+                                                    {puedeEliminar && (
+                                                        <Tooltip title="Anular">
                                                         <span>
                                                             <IconButton size="small"
                                                                         disabled={operando}
-                                                                        aria-label={`Eliminar control ${control.id}`}
-                                                                        onClick={() => setControlEliminar(control)}
+                                                                        aria-label={`Anular control ${control.id}`}
+                                                                        onClick={() => { if (canDelete(MODULE)) setControlEliminar(control); }}
                                                                         sx={{
                                                                             color: "#ef4444",
                                                                             backgroundColor: "rgba(239,68,68,0.08)"
@@ -614,7 +649,8 @@ export default function ControlMaquinaria() {
                                                                 <DeleteIcon fontSize="small" />
                                                             </IconButton>
                                                         </span>
-                                                    </Tooltip>
+                                                        </Tooltip>
+                                                    )}
                                                 </Box>
                                             </TableCell>
                                         </TableRow>
@@ -642,7 +678,7 @@ export default function ControlMaquinaria() {
             {/* MODAL NUEVO CONTROL */}
 
             <Dialog
-                open={openModal}
+                open={openModal && puedeCrear}
                 onClose={handleCerrarModal}
                 fullWidth
                 fullScreen={isMobile}
@@ -735,7 +771,7 @@ export default function ControlMaquinaria() {
                             <Typography variant="h6"
                                         sx={{ fontWeight: 700, color: "#1e293b" }}
                             >
-                                Insumos Utilizados
+                                Insumos Utilizados (mínimo uno)
                             </Typography>
 
                             <Button variant="outlined"
@@ -779,10 +815,10 @@ export default function ControlMaquinaria() {
                                             Insumo #{index + 1}
                                         </Typography>
 
-                                        <Tooltip title="Eliminar detalle">
+                                        <Tooltip title={controlActual.detalles.length <= 1 ? "Se requiere al menos un insumo" : "Eliminar detalle"}>
                                             <span>
                                                 <IconButton color="error" size="small"
-                                                            disabled={guardando}
+                                                            disabled={guardando || controlActual.detalles.length <= 1}
                                                             aria-label={`Eliminar insumo ${index + 1}`}
                                                             onClick={() => eliminarDetalle(detalle.key)}
                                                 >
@@ -858,9 +894,8 @@ export default function ControlMaquinaria() {
                         })}
 
                         {controlActual.detalles.length === 0 && (
-                            <Alert severity="info" sx={{ borderRadius: 2 }}>
-                                Este control no tiene consumo de insumos registrado.
-                                Puedes agregar insumos si fueron utilizados.
+                            <Alert severity="warning" sx={{ borderRadius: 2 }}>
+                                Debes registrar al menos un insumo utilizado.
                             </Alert>
                         )}
 
@@ -907,7 +942,7 @@ export default function ControlMaquinaria() {
                         </Button>
 
                         <Button type="submit" variant="outlined"
-                                disabled={guardando || hayStockInsuficiente}
+                                disabled={guardando || hayStockInsuficiente || controlActual.detalles.length === 0}
                                 sx={{
                                     ...buttonStyle,
                                     flex: { xs: 1, sm: "initial" },
@@ -928,7 +963,7 @@ export default function ControlMaquinaria() {
             {/* MODAL VER DETALLES */}
 
             <Dialog
-                open={Boolean(controlSeleccionado)}
+                open={Boolean(controlSeleccionado) && puedeConsultar}
                 onClose={() => setControlSeleccionado(null)}
                 fullWidth
                 fullScreen={isMobile}
@@ -1051,7 +1086,7 @@ export default function ControlMaquinaria() {
             {/* CONFIRMACIÓN DE ELIMINACIÓN */}
 
             <Dialog
-                open={Boolean(controlEliminar)}
+                open={Boolean(controlEliminar) && puedeEliminar}
                 onClose={handleCerrarEliminar}
                 fullWidth
                 maxWidth="xs"
@@ -1066,12 +1101,12 @@ export default function ControlMaquinaria() {
                     fontWeight: 700
                 }}>
                     <DeleteIcon color="error" />
-                    Eliminar Control
+                    Anular Control
                 </DialogTitle>
 
                 <DialogContent>
                     <DialogContentText>
-                        ¿Deseas eliminar el control de maquinaria #{controlEliminar?.id}?
+                        ¿Deseas anular el control de maquinaria #{controlEliminar?.id}?
                     </DialogContentText>
 
                     {controlEliminar && (
@@ -1101,8 +1136,7 @@ export default function ControlMaquinaria() {
                     )}
 
                     <Alert severity="warning" sx={{ mt: 2, borderRadius: 2 }}>
-                        Este control puede estar relacionado con movimientos de inventario.
-                        Verifica la información antes de eliminarlo.
+                        Al anular este control, las cantidades de insumos registradas se restituirán al inventario. Anula únicamente registros incorrectos; esto no representa una devolución física.
                     </Alert>
                 </DialogContent>
 
@@ -1131,7 +1165,7 @@ export default function ControlMaquinaria() {
                             ? <CircularProgress size={22} color="inherit"
                                                 aria-label="Eliminando control"
                             />
-                            : "Eliminar"}
+                            : "Anular"}
                     </Button>
                 </DialogActions>
             </Dialog>

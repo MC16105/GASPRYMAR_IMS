@@ -1,12 +1,25 @@
 import { Navigate, Outlet } from "react-router-dom";
+
 import { limpiarSesion } from "../utils/session";
+
+import {
+    getRole,
+    isValidRole,
+    canAccess
+} from "../utils/permissions";
+
 const esTokenVigente = (token) => {
+
     if (!token) return false;
 
     try {
+
         const partes = token.split(".");
 
-        if (partes.length !== 3 || partes.some(p => !p)) {
+        if (
+            partes.length !== 3 ||
+            partes.some(p => !p)
+        ) {
             return false;
         }
 
@@ -27,13 +40,25 @@ const esTokenVigente = (token) => {
     }
 };
 
-export default function ProtectedRoute() {
-    const token = localStorage.getItem("token");
+export default function ProtectedRoute({ module = null }) {
 
-    if (!esTokenVigente(token)) {
+    const token = localStorage.getItem("token");
+    const rol = getRole();
+
+    // Validar sesión
+    if (!esTokenVigente(token) || !isValidRole(rol)) {
+
         limpiarSesion();
+
         return <Navigate to="/" replace />;
     }
 
+    // Validar permiso de acceso al módulo
+    if (module !== null && !canAccess(module)) {
+
+        return <Navigate to="/dashboard" replace />;
+    }
+
+    // Acceso autorizado
     return <Outlet />;
 }

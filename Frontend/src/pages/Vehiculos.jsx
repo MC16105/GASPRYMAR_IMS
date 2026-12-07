@@ -43,6 +43,9 @@ import {
 
 import { useNotification } from "../contexts/NotificationContext";
 import { LOGO_GREEN } from "../layouts/layoutConfig";
+import { canCreate, canUpdate, canDelete } from "../utils/permissions";
+
+const MODULE = "vehiculos";
 
 
 // ESTADO INICIAL
@@ -260,6 +263,11 @@ const obtenerEstadoVehiculo = (estado) => {
 export default function Vehiculos() {
 
     const notify = useNotification();
+    const puedeCrear = canCreate(MODULE);
+    const puedeEditar = canUpdate(MODULE);
+    const puedeEliminar = canDelete(MODULE);
+    const mostrarAcciones = puedeEditar || puedeEliminar;
+    const columnasVisibles = columnas.filter(c => c !== "Acciones" || mostrarAcciones);
 
     const theme = useTheme();
 
@@ -343,6 +351,7 @@ export default function Vehiculos() {
     // ABRIR FORMULARIO DE CREACIÓN
 
     const handleAbrirCrear = () => {
+        if (operando || !canCreate(MODULE)) return;
 
         setVehiculoActual({ ...initialState });
 
@@ -355,6 +364,7 @@ export default function Vehiculos() {
     // ABRIR FORMULARIO DE EDICIÓN
 
     const handleAbrirEditar = (vehiculo) => {
+        if (operando || !canUpdate(MODULE)) return;
 
         setVehiculoActual({ ...vehiculo });
 
@@ -397,7 +407,7 @@ export default function Vehiculos() {
 
         e.preventDefault();
 
-        if (operando) return;
+        if (operando || !(isEditing ? canUpdate(MODULE) : canCreate(MODULE))) return;
 
 
         // Validar únicamente campos obligatorios
@@ -516,6 +526,7 @@ export default function Vehiculos() {
     // ABRIR CONFIRMACIÓN DE ELIMINACIÓN
 
     const handleAbrirEliminar = (vehiculo) => {
+        if (operando || !canDelete(MODULE)) return;
 
         setVehiculoEliminar(vehiculo);
     };
@@ -535,7 +546,7 @@ export default function Vehiculos() {
 
     const handleEliminar = async () => {
 
-        if (!vehiculoEliminar || operando) return;
+        if (!vehiculoEliminar || operando || !canDelete(MODULE)) return;
 
         try {
 
@@ -619,7 +630,7 @@ export default function Vehiculos() {
 
                     mb: { xs: 2.5, md: 4 },
 
-                    backgroundColor: "#ffffff",
+                    background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
 
                     p: { xs: 2, md: 3 },
 
@@ -633,6 +644,7 @@ export default function Vehiculos() {
             >
 
                 <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="overline" sx={{ color: "#bbf7d0", fontWeight: 700 }}>GASPRYMAR IMS · CATÁLOGOS</Typography>
 
                     <Typography
                         component="h1"
@@ -640,7 +652,7 @@ export default function Vehiculos() {
                         sx={{
                             fontWeight: 800,
 
-                            color: "#1e293b",
+                            color: "#ffffff",
 
                             letterSpacing: "-0.5px",
 
@@ -656,7 +668,7 @@ export default function Vehiculos() {
                     <Typography
                         variant="body2"
                         sx={{
-                            color: "#64748b",
+                            color: "#dcfce7",
                             mt: 0.5
                         }}
                     >
@@ -667,28 +679,30 @@ export default function Vehiculos() {
                 </Box>
 
 
-                <Button
-                    variant="outlined"
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
 
-                    startIcon={<AddIcon />}
+                        startIcon={<AddIcon />}
 
-                    onClick={handleAbrirCrear}
+                        onClick={handleAbrirCrear}
 
-                    disabled={operando}
+                        disabled={operando}
 
-                    sx={{
-                        ...buttonStyle,
+                        sx={{
+                            ...buttonStyle,
 
-                        width: {
-                            xs: "100%",
-                            sm: "auto"
-                        },
+                            width: {
+                                xs: "100%",
+                                sm: "auto"
+                            },
 
-                        flexShrink: 0
-                    }}
-                >
-                    Nuevo Vehículo
-                </Button>
+                            flexShrink: 0
+                        }}
+                    >
+                        Nuevo Vehículo
+                    </Button>
+                )}
 
             </Box>
 
@@ -752,6 +766,10 @@ export default function Vehiculos() {
                 }}
             >
 
+                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1, p: 2, borderBottom: "1px solid #dcfce7" }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: LOGO_GREEN }}><LocalShippingIcon /><Typography fontWeight={700}>Vehículos registrados</Typography></Box>
+                    {!cargando && !error && <Typography sx={{ bgcolor: "#dcfce7", color: LOGO_GREEN, px: 1.5, py: 0.5, borderRadius: 2, fontWeight: 700 }}>{vehiculos.length} registros</Typography>}
+                </Box>
                 {cargando ? (
 
                     <Box
@@ -837,7 +855,7 @@ export default function Vehiculos() {
                                     "& .MuiTableCell-head": {
                                         fontWeight: 700,
 
-                                        color: "#475569",
+                                        color: "#14532d",
 
                                         whiteSpace: "nowrap",
 
@@ -854,13 +872,13 @@ export default function Vehiculos() {
 
                                 <TableHead
                                     sx={{
-                                        backgroundColor: "#f8fafc"
+                                        backgroundColor: "#dcfce7"
                                     }}
                                 >
 
                                     <TableRow>
 
-                                        {columnas.map((columna) => (
+                                        {columnasVisibles.map((columna) => (
 
                                             <TableCell
                                                 key={columna}
@@ -902,11 +920,11 @@ export default function Vehiculos() {
                                                     backgroundColor:
                                                         index % 2 === 0
                                                             ? "#ffffff"
-                                                            : "#fcfdff",
+                                                            : "#f0fdf4",
 
                                                     "&:hover": {
                                                         backgroundColor:
-                                                            "#f1f5f9"
+                                                            "#dcfce7"
                                                     },
 
                                                     transition:
@@ -1057,20 +1075,22 @@ export default function Vehiculos() {
 
                                                 {/* ACCIONES */}
 
-                                                <TableCell align="center">
+                                                {mostrarAcciones && (
+                                                    <TableCell align="center">
 
-                                                    <Box
-                                                        sx={{
-                                                            display: "flex",
+                                                        <Box
+                                                            sx={{
+                                                                display: "flex",
 
-                                                            justifyContent:
-                                                                "center",
+                                                                justifyContent:
+                                                                    "center",
 
-                                                            gap: 1
-                                                        }}
-                                                    >
+                                                                gap: 1
+                                                            }}
+                                                        >
 
-                                                        <Tooltip title="Editar">
+                                                            {puedeEditar && (
+                                                                <Tooltip title="Editar">
 
                                                             <span>
 
@@ -1100,10 +1120,12 @@ export default function Vehiculos() {
 
                                                             </span>
 
-                                                        </Tooltip>
+                                                                </Tooltip>
+                                                            )}
 
 
-                                                        <Tooltip title="Eliminar">
+                                                            {puedeEliminar && (
+                                                                <Tooltip title="Eliminar">
 
                                                             <span>
 
@@ -1133,11 +1155,13 @@ export default function Vehiculos() {
 
                                                             </span>
 
-                                                        </Tooltip>
+                                                                </Tooltip>
+                                                            )}
 
-                                                    </Box>
+                                                        </Box>
 
-                                                </TableCell>
+                                                    </TableCell>
+                                                )}
 
                                             </TableRow>
 
@@ -1152,7 +1176,7 @@ export default function Vehiculos() {
                                         <TableRow>
 
                                             <TableCell
-                                                colSpan={columnas.length}
+                                                colSpan={columnasVisibles.length}
 
                                                 align="center"
 
@@ -1190,7 +1214,7 @@ export default function Vehiculos() {
             ========================= */}
 
             <Dialog
-                open={openModal}
+                open={openModal && (isEditing ? puedeEditar : puedeCrear)}
 
                 onClose={handleCerrarModal}
 
@@ -1453,7 +1477,7 @@ export default function Vehiculos() {
             ========================= */}
 
             <Dialog
-                open={Boolean(vehiculoEliminar)}
+                open={Boolean(vehiculoEliminar) && puedeEliminar}
 
                 onClose={handleCerrarEliminar}
 

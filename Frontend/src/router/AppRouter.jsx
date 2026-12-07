@@ -24,7 +24,82 @@ const ControlEstanque = lazy(() => import("../pages/ControlEstanque"));
 const ControlMaquinaria = lazy(() => import("../pages/ControlMaquinaria"));
 const Usuarios = lazy(() => import("../pages/Usuarios"));
 
+// Configuración de rutas protegidas
+const rutasProtegidas = [
+    {
+        path: "clientes",
+        module: "clientes",
+        Component: Clientes
+    },
+    {
+        path: "proveedores",
+        module: "proveedores",
+        Component: Proveedores
+    },
+    {
+        path: "insumos",
+        module: "insumos",
+        Component: Insumos
+    },
+    {
+        path: "vehiculos",
+        module: "vehiculos",
+        Component: Vehiculos
+    },
+    {
+        path: "estanques",
+        module: "estanques",
+        Component: Estanques
+    },
+    {
+        path: "maquinarias",
+        module: "maquinarias",
+        Component: Maquinarias
+    },
+    {
+        path: "productos",
+        module: "productos",
+        Component: Productos
+    },
+    {
+        path: "compras",
+        module: "compras",
+        Component: Compras
+    },
+    {
+        path: "ventas",
+        module: "ventas",
+        Component: Ventas
+    },
+    {
+        path: "carga_combustibles",
+        module: "carga_combustibles",
+        Component: CargaCombustible
+    },
+    {
+        path: "producciones",
+        module: "producciones",
+        Component: Producciones
+    },
+    {
+        path: "control_estanque",
+        module: "control_estanque",
+        Component: ControlEstanque
+    },
+    {
+        path: "control_maquinaria",
+        module: "control_maquinaria",
+        Component: ControlMaquinaria
+    },
+    {
+        path: "usuarios",
+        module: "usuarios",
+        Component: Usuarios
+    }
+];
+
 function CargandoPagina() {
+
     return (
         <Box
             role="status"
@@ -42,35 +117,65 @@ function CargandoPagina() {
 }
 
 export default function AppRouter() {
+
     return (
         <Suspense fallback={<CargandoPagina />}>
+
             <Routes>
+
+                {/* Ruta pública */}
                 <Route path="/" element={<Login />} />
 
+                {/* Validación general de sesión */}
                 <Route element={<ProtectedRoute />}>
-                    <Route path="/dashboard" element={<MainLayout />}>
-                        <Route index element={<Dashboard />} />
-                        <Route path="clientes" element={<Clientes />} />
-                        <Route path="proveedores" element={<Proveedores />} />
-                        <Route path="insumos" element={<Insumos />} />
-                        <Route path="vehiculos" element={<Vehiculos />} />
-                        <Route path="estanques" element={<Estanques />} />
-                        <Route path="maquinarias" element={<Maquinarias />} />
-                        <Route path="productos" element={<Productos />} />
-                        <Route path="compras" element={<Compras />} />
-                        <Route path="ventas" element={<Ventas />} />
-                        <Route path="carga_combustibles" element={<CargaCombustible />} />
-                        <Route path="producciones" element={<Producciones />} />
-                        <Route path="control_estanque" element={<ControlEstanque />} />
-                        <Route path="control_maquinaria" element={<ControlMaquinaria />} />
-                        <Route path="usuarios" element={<Usuarios />} />
 
-                        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                    <Route
+                        path="/dashboard"
+                        element={<MainLayout />}
+                    >
+
+                        {/* Dashboard común para todos los roles */}
+                        <Route index element={<Dashboard />} />
+
+                        {/* Módulos protegidos por permisos */}
+                        {rutasProtegidas.map(
+                            ({ path, module, Component }) => (
+
+                                <Route
+                                    key={path}
+                                    element={
+                                        <ProtectedRoute module={module} />
+                                    }
+                                >
+                                    <Route
+                                        path={path}
+                                        element={<Component />}
+                                    />
+                                </Route>
+
+                            )
+                        )}
+
+                        {/* Rutas internas inexistentes */}
+                        <Route
+                            path="*"
+                            element={
+                                <Navigate to="/dashboard" replace />
+                            }
+                        />
+
                     </Route>
+
                 </Route>
 
-                <Route path="*" element={<Navigate to="/" replace />} />
+                {/* Rutas externas inexistentes */}
+                <Route
+                    path="*"
+                    element={<Navigate to="/" replace />}
+                />
+
             </Routes>
+
         </Suspense>
     );
 }

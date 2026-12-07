@@ -15,7 +15,6 @@ import {
     IconButton,
     CircularProgress,
     Alert,
-    Snackbar,
     Dialog,
     DialogTitle,
     DialogContent,
@@ -40,7 +39,12 @@ import {
     eliminarInsumo
 } from "../services/insumoService";
 
-const logoGreen = "#1E5631";
+import { useNotification } from "../contexts/NotificationContext";
+import { LOGO_GREEN as logoGreen } from "../layouts/layoutConfig";
+import { canCreate, canUpdate, canDelete } from "../utils/permissions";
+import RefreshIcon from "@mui/icons-material/Refresh";
+
+const MODULE = "insumos";
 
 const initialState = {
     nombre: "",
@@ -161,6 +165,12 @@ const obtenerEstadoStock = (stockActual, stockMinimo) => {
 
 export default function Insumos() {
 
+    const mostrarNotificacion = useNotification();
+    const puedeCrear = canCreate(MODULE);
+    const puedeEditar = canUpdate(MODULE);
+    const puedeEliminar = canDelete(MODULE);
+    const mostrarAcciones = puedeEditar || puedeEliminar;
+    const [error, setError] = useState("");
     const theme = useTheme();
     const isMobile = useMediaQuery(
         theme.breakpoints.down("sm")
@@ -178,31 +188,7 @@ export default function Insumos() {
     const [openEliminar, setOpenEliminar] = useState(false);
     const [insumoEliminar, setInsumoEliminar] = useState(null);
 
-    const [notificacion, setNotificacion] = useState({
-        open: false,
-        mensaje: "",
-        severity: "success"
-    });
-
     const operando = guardando || eliminando;
-
-    // NOTIFICACIONES
-    const mostrarNotificacion = (mensaje, severity = "success") => {
-        setNotificacion({
-            open: true,
-            mensaje,
-            severity
-        });
-    };
-
-    const cerrarNotificacion = (event, reason) => {
-        if (reason === "clickaway") return;
-
-        setNotificacion((prev) => ({
-            ...prev,
-            open: false
-        }));
-    };
 
     useEffect(() => {
         cargarInsumos();
@@ -212,15 +198,18 @@ export default function Insumos() {
     const cargarInsumos = async () => {
         try {
             setCargando(true);
+            setError("");
 
             const respuesta = await listarInsumo();
 
+            if (!Array.isArray(respuesta.data)) throw new Error("Respuesta inválida");
             setInsumos(respuesta.data);
 
             return true;
 
         } catch (err) {
             console.error(err);
+            setError(obtenerMensajeError(err, "No se pudieron cargar los insumos."));
 
             mostrarNotificacion(
                 obtenerMensajeError(
@@ -241,6 +230,7 @@ export default function Insumos() {
 
     // ABRIR FORMULARIO DE CREACIÓN
     const handleAbrirCrear = () => {
+        if (operando || !canCreate(MODULE)) return;
         setInsumoActual({ ...initialState });
         setIsEditing(false);
         setOpenModal(true);
@@ -248,6 +238,7 @@ export default function Insumos() {
 
     // ABRIR FORMULARIO DE EDICIÓN
     const handleAbrirEditar = (insumo) => {
+        if (operando || !canUpdate(MODULE)) return;
         setInsumoActual({ ...insumo });
         setIsEditing(true);
         setOpenModal(true);
@@ -275,7 +266,7 @@ export default function Insumos() {
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        if (operando) return;
+        if (operando || !(isEditing ? canUpdate(MODULE) : canCreate(MODULE))) return;
 
         const nombre = insumoActual.nombre.trim();
         const unidadMedida = insumoActual.unidadMedida.trim();
@@ -370,6 +361,7 @@ export default function Insumos() {
 
     // ABRIR CONFIRMACIÓN DE ELIMINACIÓN
     const handleAbrirEliminar = (insumo) => {
+        if (operando || !canDelete(MODULE)) return;
         setInsumoEliminar(insumo);
         setOpenEliminar(true);
     };
@@ -384,7 +376,7 @@ export default function Insumos() {
 
     // ELIMINAR INSUMO
     const handleEliminar = async () => {
-        if (!insumoEliminar || operando) return;
+        if (!insumoEliminar || operando || !canDelete(MODULE)) return;
 
         try {
             setEliminando(true);
@@ -441,7 +433,7 @@ export default function Insumos() {
                     },
                     gap: 2,
                     mb: { xs: 2, md: 4 },
-                    backgroundColor: "#ffffff",
+                    background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
                     p: { xs: 2, md: 3 },
                     borderRadius: 4,
                     boxShadow: "0px 2px 4px rgba(0,0,0,0.02)",
@@ -449,11 +441,12 @@ export default function Insumos() {
                 }}
             >
                 <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="overline" sx={{ color: "#bbf7d0", fontWeight: 700 }}>GASPRYMAR IMS · CATÁLOGOS</Typography>
                     <Typography
                         variant="h5"
                         sx={{
                             fontWeight: 800,
-                            color: "#1e293b",
+                            color: "#ffffff",
                             letterSpacing: "-0.5px",
                             fontSize: {
                                 xs: "1.25rem",
@@ -467,7 +460,7 @@ export default function Insumos() {
                     <Typography
                         variant="body2"
                         sx={{
-                            color: "#64748b",
+                            color: "#dcfce7",
                             mt: 0.5
                         }}
                     >
@@ -475,24 +468,27 @@ export default function Insumos() {
                     </Typography>
                 </Box>
 
-                <Button
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={handleAbrirCrear}
-                    disabled={operando}
-                    sx={{
-                        ...buttonStyle,
-                        width: {
-                            xs: "100%",
-                            sm: "auto"
-                        },
-                        flexShrink: 0
-                    }}
-                >
-                    Nuevo Insumo
-                </Button>
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
+                        startIcon={<AddIcon />}
+                        onClick={handleAbrirCrear}
+                        disabled={operando}
+                        sx={{
+                            ...buttonStyle,
+                            width: {
+                                xs: "100%",
+                                sm: "auto"
+                            },
+                            flexShrink: 0
+                        }}
+                    >
+                        Nuevo Insumo
+                    </Button>
+                )}
             </Box>
 
+            {error && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" onClick={cargarInsumos} disabled={cargando || operando} startIcon={<RefreshIcon />}>Reintentar</Button>}>{error}</Alert>}
             {/* TABLA RESPONSIVE */}
             <Paper
                 elevation={0}
@@ -505,6 +501,10 @@ export default function Insumos() {
                     boxShadow: "0px 4px 20px rgba(0,0,0,0.03)"
                 }}
             >
+                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1, p: 2, borderBottom: "1px solid #dcfce7" }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: logoGreen }}><Inventory2Icon /><Typography fontWeight={700}>Insumos registrados</Typography></Box>
+                    {!cargando && !error && <Typography sx={{ bgcolor: "#dcfce7", color: logoGreen, px: 1.5, py: 0.5, borderRadius: 2, fontWeight: 700 }}>{insumos.length} registros</Typography>}
+                </Box>
                 {cargando ? (
                     <Box
                         sx={{
@@ -517,7 +517,7 @@ export default function Insumos() {
                             sx={{ color: logoGreen }}
                         />
                     </Box>
-                ) : (
+                ) : !error ? (
                     <TableContainer
                         sx={{
                             width: "100%",
@@ -530,7 +530,7 @@ export default function Insumos() {
                                 minWidth: 900,
                                 "& .MuiTableCell-head": {
                                     fontWeight: 700,
-                                    color: "#475569",
+                                    color: "#14532d",
                                     whiteSpace: "nowrap",
                                     py: 2
                                 },
@@ -541,7 +541,7 @@ export default function Insumos() {
                         >
                             <TableHead
                                 sx={{
-                                    backgroundColor: "#f8fafc"
+                                    backgroundColor: "#dcfce7"
                                 }}
                             >
                                 <TableRow>
@@ -560,9 +560,9 @@ export default function Insumos() {
                                     <TableCell align="center">
                                         Estado
                                     </TableCell>
-                                    <TableCell align="center">
+                                    {mostrarAcciones && (<TableCell align="center">
                                         Acciones
-                                    </TableCell>
+                                    </TableCell>)}
                                 </TableRow>
                             </TableHead>
 
@@ -581,9 +581,9 @@ export default function Insumos() {
                                                 backgroundColor:
                                                     index % 2 === 0
                                                         ? "#ffffff"
-                                                        : "#fcfdff",
+                                                        : "#f0fdf4",
                                                 "&:hover": {
-                                                    backgroundColor: "#f1f5f9"
+                                                    backgroundColor: "#dcfce7"
                                                 },
                                                 transition:
                                                     "background-color 0.2s"
@@ -639,13 +639,15 @@ export default function Insumos() {
                                             </TableCell>
 
                                             {/* ACCIONES */}
-                                            <TableCell
-                                                align="center"
-                                                sx={{
-                                                    whiteSpace: "nowrap"
-                                                }}
-                                            >
-                                                <Tooltip title="Editar">
+                                            {mostrarAcciones && (
+                                                <TableCell
+                                                    align="center"
+                                                    sx={{
+                                                        whiteSpace: "nowrap"
+                                                    }}
+                                                >
+                                                    {puedeEditar && (
+                                                        <Tooltip title="Editar">
                                                     <span>
                                                         <IconButton
                                                             aria-label="Editar insumo"
@@ -668,9 +670,11 @@ export default function Insumos() {
                                                             <EditIcon fontSize="small" />
                                                         </IconButton>
                                                     </span>
-                                                </Tooltip>
+                                                        </Tooltip>
+                                                    )}
 
-                                                <Tooltip title="Eliminar">
+                                                    {puedeEliminar && (
+                                                        <Tooltip title="Eliminar">
                                                     <span>
                                                         <IconButton
                                                             aria-label="Eliminar insumo"
@@ -692,8 +696,10 @@ export default function Insumos() {
                                                             <DeleteIcon fontSize="small" />
                                                         </IconButton>
                                                     </span>
-                                                </Tooltip>
-                                            </TableCell>
+                                                        </Tooltip>
+                                                    )}
+                                                </TableCell>
+                                            )}
                                         </TableRow>
                                     );
                                 })}
@@ -701,7 +707,7 @@ export default function Insumos() {
                                 {insumos.length === 0 && (
                                     <TableRow>
                                         <TableCell
-                                            colSpan={8}
+                                            colSpan={mostrarAcciones ? 8 : 7}
                                             align="center"
                                             sx={{
                                                 py: 6,
@@ -717,14 +723,14 @@ export default function Insumos() {
                     </TableContainer>
 
 
-                )}
+                ) : null}
             </Paper>
 
-            <TablePagination pagination={pagination} />
+            {!cargando && !error && <TablePagination pagination={pagination} />}
 
             {/* FORMULARIO RESPONSIVE */}
             <Dialog
-                open={openModal}
+                open={openModal && (isEditing ? puedeEditar : puedeCrear)}
                 onClose={handleCerrarModal}
                 fullWidth
                 fullScreen={isMobile}
@@ -852,7 +858,7 @@ export default function Insumos() {
 
             {/* CONFIRMACIÓN DE ELIMINACIÓN */}
             <Dialog
-                open={openEliminar}
+                open={openEliminar && puedeEliminar}
                 onClose={handleCerrarEliminar}
                 fullWidth
                 maxWidth="xs"
@@ -931,35 +937,6 @@ export default function Insumos() {
                     </Button>
                 </DialogActions>
             </Dialog>
-
-            {/* NOTIFICACIONES MUI */}
-            <Snackbar
-                open={notificacion.open}
-                autoHideDuration={5000}
-                onClose={cerrarNotificacion}
-                anchorOrigin={{
-                    vertical: "top",
-                    horizontal: "right"
-                }}
-                sx={{
-                    zIndex: (theme) => theme.zIndex.snackbar,
-                    mt: { xs: 1, sm: 8 }
-                }}
-            >
-                <Alert
-                    onClose={cerrarNotificacion}
-                    severity={notificacion.severity}
-                    variant="filled"
-                    elevation={6}
-                    sx={{
-                        width: "100%",
-                        borderRadius: 3,
-                        fontWeight: 500
-                    }}
-                >
-                    {notificacion.mensaje}
-                </Alert>
-            </Snackbar>
         </Box>
     );
 }

@@ -28,6 +28,9 @@ import {
 import api from "../api/axiosConfig";
 import { useNotification } from "../contexts/NotificationContext";
 import { LOGO_GREEN } from "../layouts/layoutConfig";
+import { canCreate, canDelete, canRead } from "../utils/permissions";
+
+const MODULE = "control_estanque";
 
 
 // ESTADO INICIAL
@@ -53,13 +56,14 @@ const buttonStyle = {
     fontWeight: 600,
     color: LOGO_GREEN,
     borderColor: LOGO_GREEN,
+    backgroundColor: "#ffffff",
     borderRadius: "10px",
     px: 3,
     py: 1,
     textTransform: "none",
     boxShadow: "none",
     "&:hover": {
-        backgroundColor: "rgba(30,86,49,0.08)",
+        backgroundColor: "#dcfce7",
         borderColor: LOGO_GREEN
     }
 };
@@ -80,8 +84,8 @@ const tableStyle = {
     minWidth: 800,
     "& .MuiTableCell-head": {
         fontWeight: 700,
-        color: "#475569",
-        backgroundColor: "#f8fafc",
+        color: "#14532d",
+        backgroundColor: "#dcfce7",
         whiteSpace: "nowrap",
         py: 2
     },
@@ -139,6 +143,9 @@ const obtenerMensajeError = (err, mensajeDefault) => {
 export default function ControlEstanque() {
 
     const notify = useNotification();
+    const puedeCrear = canCreate(MODULE);
+    const puedeEliminar = canDelete(MODULE);
+    const puedeConsultar = canRead(MODULE);
     const theme = useTheme();
 
     const isMobile = useMediaQuery(
@@ -223,6 +230,7 @@ export default function ControlEstanque() {
     // ABRIR FORMULARIO
 
     const handleAbrirCrear = () => {
+        if (!canCreate(MODULE)) return;
         if (estanques.length === 0) {
             notify(
                 "Debes registrar al menos un estanque.",
@@ -362,6 +370,7 @@ export default function ControlEstanque() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!canCreate(MODULE)) return;
 
         if (operando) return;
 
@@ -489,6 +498,7 @@ export default function ControlEstanque() {
     // CONSULTAR DETALLES
 
     const handleVerDetalle = (control) => {
+        if (!canRead(MODULE)) return;
         setControlSeleccionado(control);
         setOpenDetalle(true);
     };
@@ -501,6 +511,11 @@ export default function ControlEstanque() {
 
     // ELIMINAR CONTROL
 
+    const handleAbrirEliminar = (control) => {
+        if (!canDelete(MODULE)) return;
+        setControlEliminar(control);
+    };
+
     const handleCerrarEliminar = () => {
         if (eliminando) return;
 
@@ -508,6 +523,7 @@ export default function ControlEstanque() {
     };
 
     const handleEliminar = async () => {
+        if (!canDelete(MODULE)) return;
         if (!controlEliminar || operando) return;
 
         try {
@@ -521,12 +537,12 @@ export default function ControlEstanque() {
 
             if (actualizado) {
                 notify(
-                    "Control de estanque eliminado correctamente.",
+                    "Control de estanque anulado correctamente.",
                     "success"
                 );
             } else {
                 notify(
-                    "Control eliminado, pero no se pudo actualizar el listado.",
+                    "Control anulado, pero no se pudo actualizar el listado.",
                     "warning"
                 );
             }
@@ -537,7 +553,7 @@ export default function ControlEstanque() {
             notify(
                 obtenerMensajeError(
                     err,
-                    "No se pudo eliminar el control."
+                    "No se pudo anular el control."
                 ),
                 "error"
             );
@@ -562,20 +578,23 @@ export default function ControlEstanque() {
                     alignItems: { xs: "stretch", sm: "center" },
                     gap: 2,
                     mb: { xs: 2.5, md: 4 },
-                    backgroundColor: "#ffffff",
+                    background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
                     p: { xs: 2, md: 3 },
                     borderRadius: 4,
-                    border: "1px solid #f1f5f9",
+                    border: "1px solid #14532d",
                     boxShadow: "0px 2px 4px rgba(0,0,0,0.02)"
                 }}
             >
                 <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="overline" sx={{ color: "#bbf7d0", fontWeight: 700 }}>
+                        GASPRYMAR IMS · OPERACIONES
+                    </Typography>
                     <Typography
                         component="h1"
                         variant="h5"
                         sx={{
                             fontWeight: 800,
-                            color: "#1e293b",
+                            color: "#ffffff",
                             letterSpacing: "-0.5px",
                             fontSize: {
                                 xs: "1.25rem",
@@ -588,26 +607,28 @@ export default function ControlEstanque() {
 
                     <Typography
                         variant="body2"
-                        sx={{ color: "#64748b", mt: 0.5 }}
+                        sx={{ color: "#dcfce7", mt: 0.5 }}
                     >
                         Registro del consumo de insumos por
                         estanque de GASPRYMAR
                     </Typography>
                 </Box>
 
-                <Button
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={handleAbrirCrear}
-                    disabled={cargando || operando || Boolean(error)}
-                    sx={{
-                        ...buttonStyle,
-                        width: { xs: "100%", sm: "auto" },
-                        flexShrink: 0
-                    }}
-                >
-                    Nuevo Control
-                </Button>
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
+                        startIcon={<AddIcon />}
+                        onClick={handleAbrirCrear}
+                        disabled={cargando || operando || Boolean(error)}
+                        sx={{
+                            ...buttonStyle,
+                            width: { xs: "100%", sm: "auto" },
+                            flexShrink: 0
+                        }}
+                    >
+                        Nuevo Control
+                    </Button>
+                )}
             </Box>
 
 
@@ -663,6 +684,11 @@ export default function ControlEstanque() {
                 ) : !error ? (
 
                     <>
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, p: 2, borderBottom: "1px solid #dcfce7", flexWrap: "wrap" }}>
+                            <WaterIcon sx={{ color: LOGO_GREEN }} />
+                            <Typography sx={{ fontWeight: 700, color: LOGO_GREEN }}>Controles registrados</Typography>
+                            <Chip size="small" label={`${controles.length} registros`} sx={{ ml: "auto", bgcolor: "#dcfce7", color: "#14532d" }} />
+                        </Box>
                         {isMobile && (
                             <Box
                                 sx={{
@@ -715,9 +741,9 @@ export default function ControlEstanque() {
                                                 backgroundColor:
                                                     index % 2 === 0
                                                         ? "#ffffff"
-                                                        : "#fcfdff",
+                                                        : "#f0fdf4",
                                                 "&:hover": {
-                                                    backgroundColor: "#f1f5f9"
+                                                    backgroundColor: "#dcfce7"
                                                 }
                                             }}
                                         >
@@ -766,42 +792,46 @@ export default function ControlEstanque() {
                                                         gap: 1
                                                     }}
                                                 >
-                                                    <Tooltip title="Ver detalles">
-                                                        <IconButton
-                                                            size="small"
-                                                            aria-label={`Ver control ${control.id}`}
-                                                            onClick={() =>
-                                                                handleVerDetalle(control)
-                                                            }
-                                                            sx={{
-                                                                color: LOGO_GREEN,
-                                                                backgroundColor:
-                                                                    "rgba(30,86,49,0.08)"
-                                                            }}
-                                                        >
-                                                            <VisibilityIcon fontSize="small" />
-                                                        </IconButton>
-                                                    </Tooltip>
-
-                                                    <Tooltip title="Eliminar">
-                                                        <span>
+                                                    {puedeConsultar && (
+                                                        <Tooltip title="Ver detalles">
                                                             <IconButton
                                                                 size="small"
-                                                                aria-label={`Eliminar control ${control.id}`}
-                                                                disabled={operando}
+                                                                aria-label={`Ver control ${control.id}`}
                                                                 onClick={() =>
-                                                                    setControlEliminar(control)
+                                                                    handleVerDetalle(control)
                                                                 }
                                                                 sx={{
-                                                                    color: "#ef4444",
+                                                                    color: LOGO_GREEN,
                                                                     backgroundColor:
-                                                                        "rgba(239,68,68,0.08)"
+                                                                        "rgba(30,86,49,0.08)"
                                                                 }}
                                                             >
-                                                                <DeleteIcon fontSize="small" />
+                                                                <VisibilityIcon fontSize="small" />
                                                             </IconButton>
-                                                        </span>
-                                                    </Tooltip>
+                                                        </Tooltip>
+                                                    )}
+
+                                                    {puedeEliminar && (
+                                                        <Tooltip title="Anular">
+                                                            <span>
+                                                                <IconButton
+                                                                    size="small"
+                                                                    aria-label={`Anular control ${control.id}`}
+                                                                    disabled={operando}
+                                                                    onClick={() =>
+                                                                        handleAbrirEliminar(control)
+                                                                    }
+                                                                    sx={{
+                                                                        color: "#ef4444",
+                                                                        backgroundColor:
+                                                                            "rgba(239,68,68,0.08)"
+                                                                    }}
+                                                                >
+                                                                    <DeleteIcon fontSize="small" />
+                                                                </IconButton>
+                                                            </span>
+                                                        </Tooltip>
+                                                    )}
                                                 </Box>
                                             </TableCell>
                                         </TableRow>
@@ -833,7 +863,7 @@ export default function ControlEstanque() {
             {/* MODAL NUEVO CONTROL */}
 
             <Dialog
-                open={openModal}
+                open={openModal && puedeCrear}
                 onClose={handleCerrarModal}
                 fullWidth
                 fullScreen={isMobile}
@@ -1303,7 +1333,7 @@ export default function ControlEstanque() {
             {/* MODAL VER DETALLES */}
 
             <Dialog
-                open={openDetalle}
+                open={openDetalle && puedeConsultar}
                 onClose={handleCerrarDetalle}
                 fullWidth
                 fullScreen={isMobile}
@@ -1473,7 +1503,7 @@ export default function ControlEstanque() {
             {/* CONFIRMACIÓN DE ELIMINACIÓN */}
 
             <Dialog
-                open={Boolean(controlEliminar)}
+                open={Boolean(controlEliminar) && puedeEliminar}
                 onClose={handleCerrarEliminar}
                 fullWidth
                 maxWidth="xs"
@@ -1495,12 +1525,12 @@ export default function ControlEstanque() {
                     }}
                 >
                     <DeleteIcon color="error" />
-                    Eliminar Control
+                    Anular Control
                 </DialogTitle>
 
                 <DialogContent>
                     <DialogContentText>
-                        ¿Deseas eliminar el control de estanque
+                        ¿Deseas anular el control de estanque
                         #{controlEliminar?.id}?
                     </DialogContentText>
 
@@ -1547,9 +1577,9 @@ export default function ControlEstanque() {
                         severity="warning"
                         sx={{ mt: 2, borderRadius: 2 }}
                     >
-                        Este registro está relacionado con el
-                        consumo de inventario. Verifica la
-                        información antes de eliminarlo.
+                        Al anular este control, se restituirán al inventario las cantidades
+                        de insumos registradas. Esta operación corrige el registro,
+                        no representa una devolución física de insumos consumidos.
                     </Alert>
                 </DialogContent>
 
@@ -1586,7 +1616,7 @@ export default function ControlEstanque() {
                                 aria-label="Eliminando control"
                             />
                         ) : (
-                            "Eliminar"
+                            "Anular"
                         )}
                     </Button>
                 </DialogActions>

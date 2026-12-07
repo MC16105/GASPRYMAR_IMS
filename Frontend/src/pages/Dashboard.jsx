@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
     Box,
@@ -19,6 +19,7 @@ import DirectionsCarIcon from "@mui/icons-material/DirectionsCar";
 import PrecisionManufacturingIcon from "@mui/icons-material/PrecisionManufacturing";
 import CategoryIcon from "@mui/icons-material/Category";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import DashboardIcon from "@mui/icons-material/Dashboard";
 
 import { LOGO_GREEN } from "../layouts/layoutConfig";
 
@@ -36,37 +37,51 @@ const modulos = [
     {
         titulo: "Insumos",
         clave: "insumos",
-        icon: <Inventory2Icon />
+        icon: <Inventory2Icon />,
+        color: "#15803d",
+        fondo: "#dcfce7"
     },
     {
         titulo: "Proveedores",
         clave: "proveedores",
-        icon: <BusinessIcon />
+        icon: <BusinessIcon />,
+        color: "#1d4ed8",
+        fondo: "#dbeafe"
     },
     {
         titulo: "Clientes",
         clave: "clientes",
-        icon: <PeopleIcon />
+        icon: <PeopleIcon />,
+        color: "#7e22ce",
+        fondo: "#f3e8ff"
     },
     {
         titulo: "Estanques",
         clave: "estanques",
-        icon: <WaterIcon />
+        icon: <WaterIcon />,
+        color: "#0e7490",
+        fondo: "#cffafe"
     },
     {
         titulo: "Vehículos",
         clave: "vehiculos",
-        icon: <DirectionsCarIcon />
+        icon: <DirectionsCarIcon />,
+        color: "#b45309",
+        fondo: "#fef3c7"
     },
     {
         titulo: "Maquinaria",
         clave: "maquinarias",
-        icon: <PrecisionManufacturingIcon />
+        icon: <PrecisionManufacturingIcon />,
+        color: "#c2410c",
+        fondo: "#ffedd5"
     },
     {
         titulo: "Productos",
         clave: "productos",
-        icon: <CategoryIcon />
+        icon: <CategoryIcon />,
+        color: "#0f766e",
+        fondo: "#ccfbf1"
     }
 ];
 
@@ -76,45 +91,40 @@ export default function Dashboard() {
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
-    useEffect(() => {
-        cargarDashboard();
-    }, []);
-
-    const cargarDashboard = async () => {
+    const cargarDashboard = useCallback(async (signal) => {
 
         try {
             setCargando(true);
             setError("");
 
-            const [
-                insumos,
-                proveedores,
-                clientes,
-                estanques,
-                vehiculos,
-                maquinarias,
-                productos
-            ] = await Promise.all([
-                api.get("/insumos"),
-                api.get("/proveedores"),
-                api.get("/clientes"),
-                api.get("/estanques"),
-                api.get("/vehiculos"),
-                api.get("/maquinarias"),
-                api.get("/productos")
-            ]);
+            const response = await api.get(
+                "/dashboard/resumen",
+                { signal }
+            );
 
-            setDatos({
-                insumos: insumos.data.length,
-                proveedores: proveedores.data.length,
-                clientes: clientes.data.length,
-                estanques: estanques.data.length,
-                vehiculos: vehiculos.data.length,
-                maquinarias: maquinarias.data.length,
-                productos: productos.data.length
-            });
+            const resumen = response.data;
+
+            const respuestaValida = modulos.every(
+                ({ clave }) =>
+                    Number.isSafeInteger(resumen?.[clave]) &&
+                    resumen[clave] >= 0
+            );
+
+            if (!respuestaValida) {
+                throw new Error(
+                    "Respuesta del Dashboard inválida."
+                );
+            }
+
+            if (!signal?.aborted) {
+                setDatos(resumen);
+            }
 
         } catch (err) {
+
+            if (signal?.aborted || err.code === "ERR_CANCELED") {
+                return;
+            }
 
             console.error(
                 "Error cargando Dashboard:",
@@ -126,9 +136,22 @@ export default function Dashboard() {
             );
 
         } finally {
-            setCargando(false);
+            if (!signal?.aborted) {
+                setCargando(false);
+            }
         }
-    };
+
+    }, []);
+
+    useEffect(() => {
+
+        const controller = new AbortController();
+
+        cargarDashboard(controller.signal);
+
+        return () => controller.abort();
+
+    }, [cargarDashboard]);
 
     return (
         <Box
@@ -137,60 +160,150 @@ export default function Dashboard() {
                 minWidth: 0
             }}
         >
+
             {/* Encabezado */}
 
             <Box
                 sx={{
+                    position: "relative",
+                    overflow: "hidden",
+
                     mb: { xs: 2.5, md: 4 },
-                    p: { xs: 2.5, md: 3.5 },
+                    p: { xs: 2.5, md: 4 },
 
                     borderRadius: 4,
 
                     background:
-                        "linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)",
+                        "linear-gradient(135deg, #0f172a 0%, #1e5631 65%, #15803d 100%)",
 
-                    border: "1px solid #e2e8f0",
+                    color: "#ffffff",
 
                     boxShadow:
-                        "0 4px 18px rgba(15, 23, 42, 0.04)"
+                        "0 8px 24px rgba(30, 86, 49, 0.20)"
                 }}
             >
-                <Typography
-                    component="h1"
-                    variant="h4"
+                <Box
                     sx={{
-                        fontWeight: 800,
-                        color: "#1e293b",
-                        letterSpacing: "-0.8px",
+                        position: "absolute",
+                        width: 240,
+                        height: 240,
+                        borderRadius: "50%",
+                        backgroundColor: "rgba(255,255,255,0.06)",
+                        top: -100,
+                        right: -60,
+                        pointerEvents: "none"
+                    }}
+                />
 
-                        fontSize: {
-                            xs: "1.5rem",
-                            sm: "1.75rem",
-                            md: "2.125rem"
-                        }
+                <Box
+                    sx={{
+                        position: "relative",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: 2
                     }}
                 >
-                    Panel General
-                </Typography>
+                    <Box>
+                        <Typography
+                            variant="overline"
+                            sx={{
+                                color: "#bbf7d0",
+                                fontWeight: 700,
+                                letterSpacing: "0.12em"
+                            }}
+                        >
+                            GASPRYMAR IMS
+                        </Typography>
 
-                <Typography
-                    variant="body1"
+                        <Typography
+                            component="h1"
+                            variant="h4"
+                            sx={{
+                                fontWeight: 800,
+
+                                fontSize: {
+                                    xs: "1.5rem",
+                                    sm: "1.85rem",
+                                    md: "2.25rem"
+                                }
+                            }}
+                        >
+                            Panel General
+                        </Typography>
+
+                        <Typography
+                            sx={{
+                                mt: 1,
+                                color: "#dcfce7",
+
+                                fontSize: {
+                                    xs: "0.85rem",
+                                    sm: "1rem"
+                                }
+                            }}
+                        >
+                            Sistema Integral de Inventarios
+                        </Typography>
+                    </Box>
+
+                    <DashboardIcon
+                        aria-hidden="true"
+                        sx={{
+                            fontSize: { xs: 48, md: 80 },
+                            color: "rgba(255,255,255,0.25)"
+                        }}
+                    />
+                </Box>
+            </Box>
+
+            {/* Encabezado de indicadores */}
+
+            <Box
+                sx={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 1,
+                    mb: 2
+                }}
+            >
+                <Box>
+                    <Typography
+                        variant="h6"
+                        sx={{
+                            fontWeight: 800,
+                            color: "#1e293b"
+                        }}
+                    >
+                        Resumen de inventarios
+                    </Typography>
+
+                    <Typography
+                        variant="body2"
+                        sx={{ color: "#64748b" }}
+                    >
+                        Indicadores generales del sistema
+                    </Typography>
+                </Box>
+
+                <Button
+                    variant="outlined"
+                    startIcon={<RefreshIcon />}
+                    onClick={() => cargarDashboard()}
+                    disabled={cargando}
                     sx={{
-                        color: "#64748b",
-                        mt: 0.7,
-
-                        fontSize: {
-                            xs: "0.85rem",
-                            sm: "1rem"
-                        },
-
-                        lineHeight: 1.6
+                        color: LOGO_GREEN,
+                        borderColor: LOGO_GREEN,
+                        borderRadius: 2,
+                        textTransform: "none",
+                        fontWeight: 700
                     }}
                 >
-                    Bienvenido a{" "}
-                    <strong>GASPRYMAR IMS</strong>
-                    {" "}— Sistema Integral de Inventarios
-                </Typography>
+                    Actualizar
+                </Button>
             </Box>
 
             {/* Error */}
@@ -200,9 +313,7 @@ export default function Dashboard() {
                     severity="error"
                     sx={{
                         mb: 3,
-                        borderRadius: 3,
-                        border: "1px solid",
-                        borderColor: "error.light"
+                        borderRadius: 3
                     }}
                 >
                     {error}
@@ -212,7 +323,7 @@ export default function Dashboard() {
                             color="inherit"
                             size="small"
                             startIcon={<RefreshIcon />}
-                            onClick={cargarDashboard}
+                            onClick={() => cargarDashboard()}
                             disabled={cargando}
                         >
                             Reintentar
@@ -279,9 +390,9 @@ export default function Dashboard() {
                                 minWidth: 0,
 
                                 minHeight: {
-                                    xs: 130,
-                                    sm: 150,
-                                    md: 165
+                                    xs: 145,
+                                    sm: 160,
+                                    md: 175
                                 },
 
                                 p: {
@@ -290,30 +401,29 @@ export default function Dashboard() {
                                     md: 3
                                 },
 
-                                borderRadius: {
-                                    xs: 3,
-                                    md: 4
-                                },
+                                borderRadius: 4,
 
-                                backgroundColor: "#ffffff",
+                                background: `
+                                    linear-gradient(
+                                        135deg,
+                                        #ffffff 0%,
+                                        ${modulo.fondo} 100%
+                                    )
+                                `,
 
-                                border: "1px solid #e2e8f0",
+                                border: `1px solid ${modulo.color}25`,
 
                                 boxShadow:
-                                    "0 4px 18px rgba(15, 23, 42, 0.04)",
+                                    "0 4px 18px rgba(15,23,42,0.05)",
 
                                 transition:
-                                    "transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease",
+                                    "transform 0.25s ease, box-shadow 0.25s ease",
 
                                 "@media (hover: hover) and (pointer: fine)": {
                                     "&:hover": {
                                         transform: "translateY(-5px)",
-
                                         boxShadow:
-                                            "0 12px 30px rgba(30, 86, 49, 0.10)",
-
-                                        borderColor:
-                                            "rgba(30, 86, 49, 0.30)"
+                                            `0 12px 28px ${modulo.color}25`
                                     }
                                 },
 
@@ -324,10 +434,11 @@ export default function Dashboard() {
                                     top: 0,
                                     bottom: 0,
                                     width: "4px",
-                                    backgroundColor: LOGO_GREEN
+                                    backgroundColor: modulo.color
                                 }
                             }}
                         >
+
                             <Box
                                 sx={{
                                     display: "flex",
@@ -338,15 +449,11 @@ export default function Dashboard() {
                                     },
 
                                     justifyContent: "space-between",
-
                                     alignItems: "flex-start",
-
-                                    gap: {
-                                        xs: 1,
-                                        sm: 2
-                                    }
+                                    gap: 1.5
                                 }}
                             >
+
                                 {/* Icono */}
 
                                 <Box
@@ -357,38 +464,35 @@ export default function Dashboard() {
                                         },
 
                                         width: {
-                                            xs: 34,
-                                            sm: 46,
-                                            md: 54
+                                            xs: 38,
+                                            sm: 48,
+                                            md: 56
                                         },
 
                                         height: {
-                                            xs: 34,
-                                            sm: 46,
-                                            md: 54
+                                            xs: 38,
+                                            sm: 48,
+                                            md: 56
                                         },
 
                                         flexShrink: 0,
+                                        borderRadius: 3,
 
-                                        borderRadius: {
-                                            xs: "10px",
-                                            md: "16px"
-                                        },
-
-                                        backgroundColor:
-                                            "rgba(30, 86, 49, 0.08)",
-
-                                        color: LOGO_GREEN,
+                                        backgroundColor: modulo.color,
+                                        color: "#ffffff",
 
                                         display: "flex",
                                         alignItems: "center",
                                         justifyContent: "center",
 
+                                        boxShadow:
+                                            `0 5px 12px ${modulo.color}30`,
+
                                         "& svg": {
                                             fontSize: {
-                                                xs: 20,
-                                                sm: 24,
-                                                md: 28
+                                                xs: 21,
+                                                sm: 25,
+                                                md: 29
                                             }
                                         }
                                     }}
@@ -401,6 +505,7 @@ export default function Dashboard() {
                                 <Box
                                     sx={{
                                         minWidth: 0,
+
                                         order: {
                                             xs: 1,
                                             sm: 0
@@ -410,19 +515,15 @@ export default function Dashboard() {
                                     <Typography
                                         variant="body2"
                                         sx={{
-                                            fontWeight: 700,
-                                            color: "#64748b",
+                                            fontWeight: 800,
+                                            color: modulo.color,
                                             textTransform: "uppercase",
                                             overflowWrap: "anywhere",
-
-                                            letterSpacing: {
-                                                xs: "0.02em",
-                                                md: "0.06em"
-                                            },
+                                            letterSpacing: "0.04em",
 
                                             fontSize: {
                                                 xs: "0.65rem",
-                                                sm: "0.72rem"
+                                                sm: "0.75rem"
                                             }
                                         }}
                                     >
@@ -435,7 +536,7 @@ export default function Dashboard() {
                                         sx={{
                                             mt: 1,
                                             fontWeight: 800,
-                                            color: "#1e293b",
+                                            color: modulo.color,
                                             letterSpacing: "-1.5px",
                                             lineHeight: 1,
                                             overflowWrap: "anywhere",
@@ -454,13 +555,8 @@ export default function Dashboard() {
                                         variant="caption"
                                         sx={{
                                             display: "block",
-
-                                            mt: {
-                                                xs: 1,
-                                                md: 1.5
-                                            },
-
-                                            color: "#64748b",
+                                            mt: 1.5,
+                                            color: "#475569",
 
                                             fontSize: {
                                                 xs: "0.65rem",
@@ -472,6 +568,19 @@ export default function Dashboard() {
                                     </Typography>
                                 </Box>
                             </Box>
+
+                            {/* Acento decorativo */}
+
+                            <Box
+                                aria-hidden="true"
+                                sx={{
+                                    mt: 2,
+                                    height: 4,
+                                    borderRadius: 10,
+                                    backgroundColor: modulo.color,
+                                    opacity: 0.65
+                                }}
+                            />
                         </Paper>
                     ))}
                 </Box>

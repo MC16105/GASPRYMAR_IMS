@@ -85,8 +85,16 @@ export default function Login() {
             });
 
             const token = respuesta?.token;
+            const rol = respuesta?.rol;
 
-            // Validar respuesta del backend
+            const rolesValidos = [
+                "ADMIN",
+                "GERENTE",
+                "PRODUCCION",
+                "VENTAS"
+            ];
+
+            // Validar token recibido
             if (
                 typeof token !== "string" ||
                 !token.trim() ||
@@ -97,12 +105,22 @@ export default function Login() {
                 return;
             }
 
-            // Almacenar JWT
-            localStorage.setItem("token", token);
+            // Validar rol recibido
+            if (!rolesValidos.includes(rol)) {
+                setError("El usuario no tiene un rol válido.");
+                return;
+            }
 
-            // Eliminar datos anteriores que ya no utilizamos
+            // Limpiar sesión anterior
+            localStorage.removeItem("token");
+            localStorage.removeItem("rol");
+            localStorage.removeItem("username");
             localStorage.removeItem("nombre_completo");
             localStorage.removeItem("nombreCompleto");
+
+            // Almacenar nueva sesión
+            localStorage.setItem("token", token);
+            localStorage.setItem("rol", rol);
 
             setPassword("");
 

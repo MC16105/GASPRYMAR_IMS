@@ -45,6 +45,9 @@ import api from "../api/axiosConfig";
 
 import { useNotification } from "../contexts/NotificationContext";
 import { LOGO_GREEN } from "../layouts/layoutConfig";
+import { canCreate, canRead, canDelete } from "../utils/permissions";
+
+const MODULE = "compras";
 
 
 // ESTADO INICIAL
@@ -97,8 +100,8 @@ const paperStyle = {
 const tableStyle = {
     "& .MuiTableCell-head": {
         fontWeight: 700,
-        color: "#475569",
-        backgroundColor: "#f8fafc",
+        color: "#14532d",
+        backgroundColor: "#dcfce7",
         whiteSpace: "nowrap",
         py: 2
     },
@@ -206,6 +209,9 @@ const crearDetalleVacio = () => ({
 export default function Compras() {
 
     const notify = useNotification();
+    const puedeCrear = canCreate(MODULE);
+    const puedeEliminar = canDelete(MODULE);
+    const puedeConsultar = canRead(MODULE);
     const theme = useTheme();
 
     const isMobile = useMediaQuery(
@@ -312,6 +318,7 @@ export default function Compras() {
     // ABRIR NUEVA COMPRA
 
     const handleAbrirCrear = () => {
+        if (!canCreate(MODULE)) return;
 
         if (proveedores.length === 0) {
 
@@ -434,6 +441,7 @@ export default function Compras() {
     const handleSubmit = async (e) => {
 
         e.preventDefault();
+        if (!canCreate(MODULE)) return;
 
         if (operando) return;
 
@@ -613,6 +621,7 @@ export default function Compras() {
     // CONSULTAR DETALLE
 
     const handleVerDetalle = (compra) => {
+        if (!canRead(MODULE)) return;
 
         setCompraSeleccionada(compra);
         setOpenDetalle(true);
@@ -628,6 +637,7 @@ export default function Compras() {
     // CONFIRMAR ELIMINACIÓN
 
     const handleAbrirEliminar = (compra) => {
+        if (!canDelete(MODULE)) return;
 
         setCompraEliminar(compra);
     };
@@ -643,6 +653,7 @@ export default function Compras() {
     // ELIMINAR COMPRA
 
     const handleEliminar = async () => {
+        if (!canDelete(MODULE)) return;
 
         if (!compraEliminar || operando) return;
 
@@ -659,14 +670,14 @@ export default function Compras() {
             if (actualizado) {
 
                 notify(
-                    "Compra eliminada correctamente.",
+                    "Compra anulada correctamente.",
                     "success"
                 );
 
             } else {
 
                 notify(
-                    "Compra eliminada, pero no se pudo actualizar el listado.",
+                    "Compra anulada, pero no se pudo actualizar el listado.",
                     "warning"
                 );
             }
@@ -711,7 +722,7 @@ export default function Compras() {
                     },
                     gap: 2,
                     mb: { xs: 2.5, md: 4 },
-                    backgroundColor: "#ffffff",
+                    background: "linear-gradient(135deg, #0f172a 0%, #14532d 65%, #1e5631 100%)",
                     p: { xs: 2, md: 3 },
                     borderRadius: 4,
                     border: "1px solid #f1f5f9",
@@ -726,7 +737,7 @@ export default function Compras() {
                         variant="h5"
                         sx={{
                             fontWeight: 800,
-                            color: "#1e293b",
+                            color: "#ffffff",
                             letterSpacing: "-0.5px",
                             fontSize: {
                                 xs: "1.25rem",
@@ -740,7 +751,7 @@ export default function Compras() {
                     <Typography
                         variant="body2"
                         sx={{
-                            color: "#64748b",
+                            color: "#dcfce7",
                             mt: 0.5
                         }}
                     >
@@ -750,22 +761,24 @@ export default function Compras() {
 
                 </Box>
 
-                <Button
-                    variant="outlined"
-                    startIcon={<AddIcon />}
-                    onClick={handleAbrirCrear}
-                    disabled={operando || cargando || Boolean(error)}
-                    sx={{
-                        ...buttonStyle,
-                        width: {
-                            xs: "100%",
-                            sm: "auto"
-                        },
-                        flexShrink: 0
-                    }}
-                >
-                    Nueva Compra
-                </Button>
+                {puedeCrear && (
+                    <Button
+                        variant="outlined"
+                        startIcon={<AddIcon />}
+                        onClick={handleAbrirCrear}
+                        disabled={operando || cargando || Boolean(error)}
+                        sx={{
+                            ...buttonStyle,
+                            width: {
+                                xs: "100%",
+                                sm: "auto"
+                            },
+                            flexShrink: 0
+                        }}
+                    >
+                        Nueva Compra
+                    </Button>
+                )}
 
             </Box>
 
@@ -828,6 +841,11 @@ export default function Compras() {
 
                     <>
 
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2.5, py: 2, borderBottom: "1px solid #dcfce7" }}>
+                            <ShoppingCartIcon sx={{ color: LOGO_GREEN }} />
+                            <Typography sx={{ fontWeight: 700, color: LOGO_GREEN }}>Compras registradas</Typography>
+                            <Typography variant="caption" sx={{ ml: "auto", color: "#64748b" }}>{compras.length} registros</Typography>
+                        </Box>
                         {isMobile && (
 
                             <Box
@@ -899,9 +917,9 @@ export default function Compras() {
                                                 backgroundColor:
                                                     index % 2 === 0
                                                         ? "#ffffff"
-                                                        : "#fcfdff",
+                                                        : "#f0fdf4",
                                                 "&:hover": {
-                                                    backgroundColor: "#f1f5f9"
+                                                    backgroundColor: "#dcfce7"
                                                 }
                                             }}
                                         >
@@ -981,29 +999,31 @@ export default function Compras() {
 
                                                     </Tooltip>
 
-                                                    <Tooltip title="Eliminar">
+                                                    {puedeEliminar && (
+                                                        <Tooltip title="Anular compra">
 
-                                                        <span>
+                                                            <span>
 
-                                                            <IconButton
-                                                                size="small"
-                                                                aria-label={`Eliminar compra ${compra.id}`}
-                                                                disabled={operando}
-                                                                onClick={() =>
-                                                                    handleAbrirEliminar(compra)
-                                                                }
-                                                                sx={{
-                                                                    color: "#ef4444",
-                                                                    backgroundColor:
-                                                                        "rgba(239,68,68,0.08)"
-                                                                }}
-                                                            >
-                                                                <DeleteIcon fontSize="small" />
-                                                            </IconButton>
+                                                                <IconButton
+                                                                    size="small"
+                                                                    aria-label={`Eliminar compra ${compra.id}`}
+                                                                    disabled={operando}
+                                                                    onClick={() =>
+                                                                        handleAbrirEliminar(compra)
+                                                                    }
+                                                                    sx={{
+                                                                        color: "#ef4444",
+                                                                        backgroundColor:
+                                                                            "rgba(239,68,68,0.08)"
+                                                                    }}
+                                                                >
+                                                                    <DeleteIcon fontSize="small" />
+                                                                </IconButton>
 
-                                                        </span>
+                                                            </span>
 
-                                                    </Tooltip>
+                                                        </Tooltip>
+                                                    )}
 
                                                 </Box>
 
@@ -1052,7 +1072,7 @@ export default function Compras() {
             ========================= */}
 
             <Dialog
-                open={openModal}
+                open={openModal && puedeCrear}
                 onClose={handleCerrarModal}
                 fullWidth
                 fullScreen={isMobile}
@@ -1651,7 +1671,7 @@ export default function Compras() {
             ========================= */}
 
             <Dialog
-                open={openDetalle}
+                open={openDetalle && puedeConsultar}
                 onClose={handleCerrarDetalle}
                 fullWidth
                 fullScreen={isMobile}
@@ -1937,7 +1957,7 @@ export default function Compras() {
             ========================= */}
 
             <Dialog
-                open={Boolean(compraEliminar)}
+                open={Boolean(compraEliminar) && puedeEliminar}
                 onClose={handleCerrarEliminar}
                 fullWidth
                 maxWidth="xs"
@@ -1962,7 +1982,7 @@ export default function Compras() {
 
                     <DeleteIcon color="error" />
 
-                    Eliminar Compra
+                    Anular Compra
 
                 </DialogTitle>
 
@@ -1970,7 +1990,7 @@ export default function Compras() {
                 <DialogContent>
 
                     <DialogContentText>
-                        ¿Deseas eliminar la compra
+                        ¿Deseas anular la compra
                         #{compraEliminar?.id}?
                     </DialogContentText>
 
@@ -2020,9 +2040,9 @@ export default function Compras() {
                         severity="warning"
                         sx={{ mt: 2, borderRadius: 2 }}
                     >
-                        Esta operación está relacionada con
-                        movimientos de inventario. Verifica
-                        la compra antes de continuar.
+                        Al anular esta compra se descontarán del inventario
+                        las cantidades ingresadas. Si las existencias son
+                        insuficientes, el sistema rechazará la operación.
                     </Alert>
 
                 </DialogContent>
@@ -2066,7 +2086,7 @@ export default function Compras() {
 
                         ) : (
 
-                            "Eliminar"
+                            "Anular"
 
                         )}
 
