@@ -19,19 +19,21 @@ public class MaquinariaController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
-    public MaquinariaResponseDTO crear(@Valid @RequestBody MaquinariaRequestDTO dto) {
+    public MaquinariaResponseDTO crear(
+            @Valid @RequestBody MaquinariaRequestDTO dto) {
         return maquinariaService.crear(dto);
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
+    @PreAuthorize("hasAnyRole('ADMIN','GERENTE','PRODUCCION')")
     public List<MaquinariaResponseDTO> listar() {
         return maquinariaService.listar();
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
-    public MaquinariaResponseDTO buscarPorId(@PathVariable Long id) {
+    @PreAuthorize("hasAnyRole('ADMIN','GERENTE','PRODUCCION')")
+    public MaquinariaResponseDTO buscarPorId(
+            @PathVariable Long id) {
         return maquinariaService.buscarPorId(id);
     }
 

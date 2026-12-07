@@ -40,7 +40,10 @@ public class CustomUserDetailsService implements UserDetailsService {
                                 "ROLE_" + usuario.getRol().getNombre().name()
                         )
                 ))
-                .disabled(!Boolean.TRUE.equals(usuario.getActivo()))
+                .disabled(
+                        !Boolean.TRUE.equals(usuario.getActivo())
+                                || !Boolean.TRUE.equals(usuario.getRol().getActivo())
+                )
                 .build();
     }
 }

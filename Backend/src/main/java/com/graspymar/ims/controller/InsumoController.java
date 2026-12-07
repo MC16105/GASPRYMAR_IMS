@@ -18,19 +18,21 @@ public class InsumoController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
-    public InsumoResponseDTO crear(@Valid @RequestBody InsumoRequestDTO dto) {
+    public InsumoResponseDTO crear(
+            @Valid @RequestBody InsumoRequestDTO dto) {
         return insumoService.crear(dto);
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
+    @PreAuthorize("hasAnyRole('ADMIN','GERENTE','PRODUCCION')")
     public List<InsumoResponseDTO> listar() {
         return insumoService.listar();
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
-    public InsumoResponseDTO buscarPorId(@PathVariable Long id) {
+    @PreAuthorize("hasAnyRole('ADMIN','GERENTE','PRODUCCION')")
+    public InsumoResponseDTO buscarPorId(
+            @PathVariable Long id) {
         return insumoService.buscarPorId(id);
     }
 

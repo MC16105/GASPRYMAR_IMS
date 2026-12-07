@@ -1,6 +1,7 @@
 package com.graspymar.ims.config;
 
 import com.graspymar.ims.security.JwtAuthenticationFilter;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -19,7 +20,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import jakarta.servlet.http.HttpServletResponse;
+
 import java.util.Arrays;
 import java.util.List;
 
@@ -74,11 +75,13 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> {
 
+                    // Autenticación pública
                     auth.requestMatchers(
                             HttpMethod.POST,
                             "/api/auth/login"
                     ).permitAll();
 
+                    // Documentación API
                     if (swaggerEnabled) {
                         auth.requestMatchers(
                                 "/v3/api-docs/**",
@@ -93,11 +96,14 @@ public class SecurityConfig {
                         ).denyAll();
                     }
 
+                    // Administración exclusiva de usuarios
                     auth.requestMatchers(
-                            HttpMethod.POST,
-                            "/api/usuarios"
+                            "/api/usuarios",
+                            "/api/usuarios/**"
                     ).hasRole("ADMIN");
 
+                    // Los demás permisos se gestionan
+                    // mediante @PreAuthorize
                     auth.anyRequest().authenticated();
                 })
 

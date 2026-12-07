@@ -19,19 +19,21 @@ public class ProductoController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
-    public ProductoResponseDTO crear(@Valid @RequestBody ProductoRequestDTO dto) {
+    public ProductoResponseDTO crear(
+            @Valid @RequestBody ProductoRequestDTO dto) {
         return productoService.crear(dto);
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
+    @PreAuthorize("hasAnyRole('ADMIN','GERENTE','PRODUCCION','VENTAS')")
     public List<ProductoResponseDTO> listar() {
         return productoService.listar();
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
-    public ProductoResponseDTO buscarPorId(@PathVariable Long id) {
+    @PreAuthorize("hasAnyRole('ADMIN','GERENTE','PRODUCCION','VENTAS')")
+    public ProductoResponseDTO buscarPorId(
+            @PathVariable Long id) {
         return productoService.buscarPorId(id);
     }
 
@@ -48,5 +50,4 @@ public class ProductoController {
     public void eliminar(@PathVariable Long id) {
         productoService.eliminar(id);
     }
-
 }

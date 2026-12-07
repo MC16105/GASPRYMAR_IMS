@@ -17,25 +17,27 @@ public class ClienteController {
     private final ClienteService clienteService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
-    public ClienteResponseDTO crear(@Valid @RequestBody ClienteRequestDTO dto) {
+    @PreAuthorize("hasAnyRole('ADMIN','GERENTE','VENTAS')")
+    public ClienteResponseDTO crear(
+            @Valid @RequestBody ClienteRequestDTO dto) {
         return clienteService.crear(dto);
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
+    @PreAuthorize("hasAnyRole('ADMIN','GERENTE','VENTAS')")
     public List<ClienteResponseDTO> listar() {
         return clienteService.listar();
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
-    public ClienteResponseDTO buscarPorId(@PathVariable Long id) {
+    @PreAuthorize("hasAnyRole('ADMIN','GERENTE','VENTAS')")
+    public ClienteResponseDTO buscarPorId(
+            @PathVariable Long id) {
         return clienteService.buscarPorId(id);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','GERENTE')")
+    @PreAuthorize("hasAnyRole('ADMIN','GERENTE','VENTAS')")
     public ClienteResponseDTO actualizar(
             @PathVariable Long id,
             @Valid @RequestBody ClienteRequestDTO dto) {
@@ -47,5 +49,4 @@ public class ClienteController {
     public void eliminar(@PathVariable Long id) {
         clienteService.eliminar(id);
     }
-
 }
