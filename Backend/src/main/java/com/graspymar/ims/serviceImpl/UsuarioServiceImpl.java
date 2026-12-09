@@ -210,6 +210,13 @@ public class UsuarioServiceImpl implements UsuarioService {
             );
         }
 
+        // Proteger al último administrador activo
+        if (esAdministrador(usuario.getRol())
+                && !esAdministrador(rol)) {
+
+            validarUltimoAdministrador(usuario);
+        }
+
         usuario.setUsername(request.getUsername());
         usuario.setNombreCompleto(request.getNombreCompleto());
         usuario.setCorreo(request.getCorreo());
@@ -252,6 +259,9 @@ public class UsuarioServiceImpl implements UsuarioService {
             );
         }
 
+        // Proteger al último administrador activo
+        validarUltimoAdministrador(usuario);
+
         usuario.setActivo(false);
 
         usuarioRepository.save(usuario);
@@ -260,6 +270,35 @@ public class UsuarioServiceImpl implements UsuarioService {
     // =====================================================
     // CONVERTIR ENTIDAD A RESPONSE DTO
     // =====================================================
+
+    private boolean esAdministrador(Rol rol) {
+        return rol != null
+                && Boolean.TRUE.equals(rol.getActivo())
+                && rol.getNombre() != null
+                && "ADMIN".equals(rol.getNombre().name());
+    }
+
+    private void validarUltimoAdministrador(Usuario usuario) {
+
+        if (!Boolean.TRUE.equals(usuario.getActivo())
+                || !esAdministrador(usuario.getRol())) {
+            return;
+        }
+
+        long administradoresActivos = usuarioRepository.findAll()
+                .stream()
+                .filter(u -> Boolean.TRUE.equals(u.getActivo()))
+                .filter(u -> esAdministrador(u.getRol()))
+                .count();
+
+        if (administradoresActivos <= 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "No se puede eliminar o cambiar el rol "
+                            + "del último administrador activo del sistema"
+            );
+        }
+    }
 
     private UsuarioResponse toResponse(Usuario usuario) {
 
